@@ -67,16 +67,16 @@ export default function BookParcelPage() {
       supplierAddress: formData.supplierAddress,
       totalCollectionAmount: parseFloat(formData.totalCollectionAmount) || 0,
       parcelWeight: parseFloat(formData.parcelWeight) || 0,
-      // Optional fields - null if empty
-      orderRefNumber: formData.orderRefNumber?.trim() || null,
-      alternateCustomerPhone: formData.alternateCustomerPhone?.trim() || null,
-      deliveryArea: formData.deliveryArea?.trim() || null,
-      senderBusinessName: formData.senderBusinessName?.trim() || null,
-      productName: formData.productName?.trim() || null,
+      // Optional fields - empty string if empty (API doesn't accept null)
+      orderRefNumber: formData.orderRefNumber?.trim() || '',
+      alternateCustomerPhone: formData.alternateCustomerPhone?.trim() || '',
+      deliveryArea: formData.deliveryArea?.trim() || '',
+      senderBusinessName: formData.senderBusinessName?.trim() || '',
+      productName: formData.productName?.trim() || '',
       itemsQuantity: parseInt(formData.itemsQuantity) || 1,
-      sku: formData.sku?.trim() || null,
-      productCode: formData.productCode?.trim() || null,
-      transactionNotes: formData.transactionNotes?.trim() || null,
+      sku: formData.sku?.trim() || '',
+      productCode: formData.productCode?.trim() || '',
+      transactionNotes: formData.transactionNotes?.trim() || '',
       prepaid: formData.prepaid,
       inventoryFlag: formData.inventoryFlag,
     };
@@ -113,11 +113,10 @@ export default function BookParcelPage() {
 
       {/* Result Message */}
       {result && (
-        <div className={`mb-6 p-4 rounded-xl ${
-          result.type === 'success' 
-            ? 'bg-green-50 text-green-800 border border-green-200' 
-            : 'bg-red-50 text-red-800 border border-red-200'
-        }`}>
+        <div className={`mb-6 p-4 rounded-xl ${result.type === 'success'
+          ? 'bg-green-50 text-green-800 border border-green-200'
+          : 'bg-red-50 text-red-800 border border-red-200'
+          }`}>
           <p className="font-medium">{result.message}</p>
           {result.data?.tracking_id && (
             <p className="mt-1 text-sm">Tracking ID: <span className="font-mono">{result.data.tracking_id}</span></p>

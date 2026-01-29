@@ -1,0 +1,88 @@
+'use client';
+
+// ============================================
+// HEADER COMPONENT
+// ============================================
+// Reusable header with logo, navigation, and user menu
+// ============================================
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { useAuth } from '@/contexts/AuthContext';
+
+export default function Header() {
+  const pathname = usePathname();
+  const { user, logout } = useAuth();
+
+  // Navigation tabs
+  const tabs = [
+    { href: '/dashboard/book', label: 'Book Parcel', icon: 'plus' },
+    { href: '/dashboard/orders', label: 'My Orders', icon: 'list' },
+    { href: '/dashboard/track', label: 'Track Parcel', icon: 'search' },
+  ];
+
+  // Check if current path matches tab
+  const isActive = (href) => pathname === href;
+
+  return (
+    <header className="bg-slate-900 px-6 py-4 flex items-center justify-between sticky top-0 z-50">
+      {/* Logo */}
+      <div className="flex items-center gap-3">
+        <div className="w-10 h-10 bg-blue-500 rounded-xl flex items-center justify-center">
+          <svg className="w-6 h-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+          </svg>
+        </div>
+        <span className="text-white font-bold text-xl">
+          Easyship<span className="text-blue-500">.Partners</span>
+        </span>
+      </div>
+
+      {/* Navigation */}
+      <nav className="flex gap-2">
+        {tabs.map((tab) => (
+          <Link
+            key={tab.href}
+            href={tab.href}
+            className={`px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-all
+              ${isActive(tab.href)
+                ? 'bg-blue-500 text-white'
+                : 'text-white/70 border border-white/10 hover:bg-white/5 hover:text-white'
+              }`}
+          >
+            {tab.icon === 'plus' && (
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+              </svg>
+            )}
+            {tab.icon === 'list' && (
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+              </svg>
+            )}
+            {tab.icon === 'search' && (
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+            )}
+            {tab.label}
+          </Link>
+        ))}
+      </nav>
+
+      {/* User Menu */}
+      <div className="flex items-center gap-4">
+        <span className="text-white/70 text-sm max-w-[180px] truncate">
+          {user?.email}
+        </span>
+        <button
+          onClick={logout}
+          className="px-4 py-2 bg-white/10 border border-white/10 text-white/80 text-sm font-medium
+                     rounded-lg hover:bg-red-500/20 hover:border-red-500/30 hover:text-red-300 transition-all"
+        >
+          Logout
+        </button>
+      </div>
+    </header>
+  );
+}

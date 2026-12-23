@@ -8,6 +8,7 @@
 
 import { useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
+import DeliveryProof from '@/components/DeliveryProof';
 
 export default function TrackPage() {
   const { getToken } = useAuth();
@@ -15,6 +16,7 @@ export default function TrackPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [trackingData, setTrackingData] = useState(null);
+  const [trackedId, setTrackedId] = useState(null);
 
   // Handle tracking
   const handleTrack = async (e) => {
@@ -38,6 +40,7 @@ export default function TrackPage() {
 
       if (response.ok) {
         setTrackingData(data);
+        setTrackedId(trackingId.trim());
       } else {
         setError(data.error || data.detail || 'Could not find tracking information');
       }
@@ -185,6 +188,8 @@ export default function TrackPage() {
                 })
               )}
             </div>
+
+            {trackedId && <DeliveryProof trackingId={trackedId} getToken={getToken} />}
           </div>
         )}
 

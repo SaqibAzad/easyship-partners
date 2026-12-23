@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+
 // ============================================
 // ORDERS PAGE
 // ============================================
@@ -150,7 +152,13 @@ export default function OrdersPage() {
                 orders.map((order) => (
                   <tr key={order.id} className="border-t border-gray-100 hover:bg-gray-50">
                     <td className="p-3">
-                      <span className="font-mono text-blue-500 text-xs">{order.tracking_id}</span>
+                      <Link
+                        href={`/dashboard/track?id=${encodeURIComponent(order.tracking_id)}`}
+                        className="font-mono text-blue-500 text-xs hover:underline"
+                        title="Track and see delivery proof"
+                      >
+                        {order.tracking_id}
+                      </Link>
                     </td>
                     <td className="p-3 text-gray-700">{order.customer_name || '-'}</td>
                     <td className="p-3 text-gray-700">{order.customer_city || '-'}</td>

@@ -1,44 +1,25 @@
-// ============================================
-// API ROUTE: /api/orders
-// ============================================
-// Proxies GET requests to fetch orders list
-// Supports pagination via query params: ?page=1&page_size=20
-// ============================================
-
 import { NextResponse } from 'next/server';
+import { getPartnerFromToken } from '@/lib/serverAuth';
 
 export async function GET(request) {
   try {
-    // Get query parameters from URL
+    const { apiKey } = await getPartnerFromToken(request.headers.get('Authorization'));
+
     const { searchParams } = new URL(request.url);
     const page = searchParams.get('page') || '1';
     const pageSize = searchParams.get('page_size') || '20';
 
-    // Build external API URL
     const API_URL = `${process.env.API_BASE_URL}/orders?page=${page}&page_size=${pageSize}`;
-    const API_KEY = process.env.API_KEY;
 
-    console.log('Fetching orders:', API_URL);
-
-    // Forward request to external API
     const response = await fetch(API_URL, {
       method: 'GET',
-      headers: {
-        'x-api-key': API_KEY,
-      },
+      headers: { 'x-api-key': apiKey },
     });
 
     const data = await response.json();
-
-    console.log('Orders response:', response.status, `${data.data?.length || 0} items`);
-
     return NextResponse.json(data, { status: response.status });
-
   } catch (error) {
-    console.error('Orders API error:', error);
-    return NextResponse.json(
-      { error: 'Failed to fetch orders', details: error.message },
-      { status: 500 }
-    );
+    const isAuth = ['token', 'pending', 'Partner', 'partner', 'API key'].some(w => error.message.includes(w));
+    return NextResponse.json({ error: error.message }, { status: isAuth ? 401 : 500 });
   }
 }

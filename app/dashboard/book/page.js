@@ -1,487 +1,447 @@
 'use client';
 
-// ============================================
-// BOOK PARCEL PAGE
-// ============================================
-// Form for booking new parcels
-// ============================================
+import { useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
+import { useAuth } from '@/contexts/AuthContext';
+import { loadProfile, isProfileComplete } from '@/lib/profile';
+import { generateSampleCSV, parseCSV, CSV_COLUMNS } from '@/lib/csvParser';
 
-import { useState } from 'react';
+const DELIVERY_CITIES = ['Islamabad', 'Rawalpindi'];
 
-export default function BookParcelPage() {
+// ─── Single Booking ───────────────────────────────────────────────────────────
+
+function SingleBooking({ profile, profileReady }) {
+  const { getToken } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
   const [result, setResult] = useState(null);
-
-  // Form state - initial values for testing
-  const [formData, setFormData] = useState({
-    // Required fields
-    customerName: 'Test Customer',
-    customerPhone: '+923165893850',
-    customerCity: 'Islamabad',
-    deliveryAddress: 'Test address, street 1, house 123',
-    supplierName: 'A.B Trader',
-    supplierPhone: '+923060007725',
-    supplierCity: 'Faisalabad',
-    supplierAddress: 'Sir sayed town B block street 23 house 1088',
-    totalCollectionAmount: 2500,
-    parcelWeight: 0.45,
-    // Optional fields
-    orderRefNumber: 'Test-001',
-    alternateCustomerPhone: '',
-    deliveryArea: 'Other',
-    senderBusinessName: '',
-    productName: "1 Pc Men's Fleece Printed Zipper Jacket",
-    itemsQuantity: 1,
-    sku: '',
-    productCode: '',
-    transactionNotes: '',
-    prepaid: false,
-    inventoryFlag: true,
+  const [showOptional, setShowOptional] = useState(false);
+  const [form, setForm] = useState({
+    customerName: '', customerPhone: '', customerCity: '',
+    deliveryAddress: '', totalCollectionAmount: '', parcelWeight: '',
+    alternatePhone: '', orderRefNumber: '', productName: '', prepaid: false,
   });
 
-  // Handle input change
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: type === 'checkbox' ? checked : value
-    }));
+    setForm(prev => ({ ...prev, [name]: type === 'checkbox' ? checked : value }));
   };
 
-  // Handle form submit
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!profileReady) return;
     setIsLoading(true);
     setResult(null);
-
-    // Prepare payload - null for empty strings, 0 for empty numbers
-    const payload = {
-      // Required fields
-      customerName: formData.customerName,
-      customerPhone: formData.customerPhone,
-      customerCity: formData.customerCity,
-      deliveryAddress: formData.deliveryAddress,
-      supplierName: formData.supplierName,
-      supplierPhone: formData.supplierPhone,
-      supplierCity: formData.supplierCity,
-      supplierAddress: formData.supplierAddress,
-      totalCollectionAmount: parseFloat(formData.totalCollectionAmount) || 0,
-      parcelWeight: parseFloat(formData.parcelWeight) || 0,
-      // Optional fields - empty string if empty (API doesn't accept null)
-      orderRefNumber: formData.orderRefNumber?.trim() || '',
-      alternateCustomerPhone: formData.alternateCustomerPhone?.trim() || '',
-      deliveryArea: formData.deliveryArea?.trim() || '',
-      senderBusinessName: formData.senderBusinessName?.trim() || '',
-      productName: formData.productName?.trim() || '',
-      itemsQuantity: parseInt(formData.itemsQuantity) || 1,
-      sku: formData.sku?.trim() || '',
-      productCode: formData.productCode?.trim() || '',
-      transactionNotes: formData.transactionNotes?.trim() || '',
-      prepaid: formData.prepaid,
-      inventoryFlag: formData.inventoryFlag,
-    };
-
+    const payload = buildPayload(form, profile);
     try {
-      // Call OUR API route (which proxies to external API)
-      const response = await fetch('/api/book', {
+      const token = await getToken();
+      const res = await fetch('/api/book', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify(payload),
       });
-
-      const data = await response.json();
-
-      if (response.ok) {
-        setResult({ type: 'success', message: 'Parcel booked successfully!', data });
+      const data = await res.json();
+      if (res.ok) {
+        setResult({ type: 'success', data });
+        setForm({ customerName: '', customerPhone: '', customerCity: '', deliveryAddress: '', totalCollectionAmount: '', parcelWeight: '', alternatePhone: '', orderRefNumber: '', productName: '', prepaid: false });
       } else {
-        setResult({ type: 'error', message: data.message || data.error || 'Failed to book parcel', data });
+        setResult({ type: 'error', message: data.message || data.error || `Error ${res.status}` });
       }
-    } catch (error) {
-      setResult({ type: 'error', message: error.message });
-    }
-
+    } catch (err) { setResult({ type: 'error', message: err.message }); }
     setIsLoading(false);
   };
 
   return (
-    <div>
-      {/* Page Header */}
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Book New Parcel</h1>
-        <p className="text-gray-500">Fill in the shipment details to create a new booking</p>
+    <form onSubmit={handleSubmit} className="space-y-4">
+      {result?.type === 'success' && (
+        <div className="p-4 bg-green-50 border border-green-200 rounded-xl text-green-800 text-sm">
+          <p className="font-semibold text-base">Parcel booked!</p>
+          {result.data?.tracking_id && <p className="mt-1">Tracking ID: <span className="font-mono font-bold text-lg">{result.data.tracking_id}</span></p>}
+        </div>
+      )}
+      {result?.type === 'error' && (
+        <div className="p-4 bg-red-50 border border-red-200 rounded-xl text-red-800 text-sm">{result.message}</div>
+      )}
+
+      <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-4">
+        <div className="grid grid-cols-2 gap-4">
+          <Field label="Customer Name" required><input className={IC} type="text" name="customerName" value={form.customerName} onChange={handleChange} placeholder="Full name" required /></Field>
+          <Field label="Phone" required><input className={IC} type="tel" name="customerPhone" value={form.customerPhone} onChange={handleChange} placeholder="+923001234567" required /></Field>
+        </div>
+        <Field label="City" required>
+          <select className={IC} name="customerCity" value={form.customerCity} onChange={handleChange} required>
+            <option value="">Select delivery city</option>
+            {DELIVERY_CITIES.map(c => <option key={c}>{c}</option>)}
+          </select>
+        </Field>
+        <Field label="Delivery Address" required><textarea className={IC + ' resize-none'} name="deliveryAddress" value={form.deliveryAddress} onChange={handleChange} rows={2} placeholder="House #, Street, Area" required /></Field>
+        <div className="grid grid-cols-2 gap-4">
+          <Field label="Amount (PKR)" required><input className={IC} type="number" name="totalCollectionAmount" value={form.totalCollectionAmount} onChange={handleChange} placeholder="2500" min="0" required /></Field>
+          <Field label="Weight (kg)" required><input className={IC} type="number" step="0.01" name="parcelWeight" value={form.parcelWeight} onChange={handleChange} placeholder="0.5" min="0.01" required /></Field>
+        </div>
       </div>
 
-      {/* Result Message */}
-      {result && (
-        <div className={`mb-6 p-4 rounded-xl ${result.type === 'success'
-          ? 'bg-green-50 text-green-800 border border-green-200'
-          : 'bg-red-50 text-red-800 border border-red-200'
-          }`}>
-          <p className="font-medium">{result.message}</p>
-          {result.data?.tracking_id && (
-            <p className="mt-1 text-sm">Tracking ID: <span className="font-mono">{result.data.tracking_id}</span></p>
-          )}
+      <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
+        <button type="button" onClick={() => setShowOptional(s => !s)}
+          className="w-full px-5 py-3.5 flex items-center justify-between hover:bg-gray-50 transition-colors text-sm">
+          <span className="text-gray-500 font-medium">Optional: product name, order ref, alternate phone, prepaid</span>
+          <svg className={`w-4 h-4 text-gray-400 transition-transform ${showOptional ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>
+        </button>
+        {showOptional && (
+          <div className="px-5 pb-5 space-y-4 border-t border-gray-100 pt-4">
+            <div className="grid grid-cols-2 gap-4">
+              <Field label="Product Name"><input className={IC} type="text" name="productName" value={form.productName} onChange={handleChange} placeholder="e.g. Fleece Jacket" /></Field>
+              <Field label="Order Ref #"><input className={IC} type="text" name="orderRefNumber" value={form.orderRefNumber} onChange={handleChange} placeholder="ORD-001" /></Field>
+            </div>
+            <Field label="Alternate Phone"><input className={IC} type="tel" name="alternatePhone" value={form.alternatePhone} onChange={handleChange} placeholder="+923001234567" /></Field>
+            <label className="flex items-center gap-2 cursor-pointer select-none">
+              <input type="checkbox" name="prepaid" checked={form.prepaid} onChange={handleChange} className="w-4 h-4 rounded border-gray-300 text-blue-500" />
+              <span className="text-sm text-gray-700">Prepaid (no cash collection)</span>
+            </label>
+          </div>
+        )}
+      </div>
+
+      {profileReady && (
+        <div className="px-4 py-3 bg-gray-50 rounded-xl border border-gray-200 text-xs text-gray-500 flex items-center justify-between">
+          <span>Sending from: <strong className="text-gray-700">{profile.businessName}</strong> · {profile.city}</span>
+          <Link href="/dashboard/profile" className="text-blue-500 hover:underline">Edit</Link>
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {/* Customer Information */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-6">
-          <div className="flex items-center gap-3 mb-4 pb-4 border-b border-gray-100">
-            <div className="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center">
-              <svg className="w-5 h-5 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-              </svg>
-            </div>
-            <h2 className="text-lg font-semibold text-gray-900">Customer Information</h2>
-          </div>
+      <button type="submit" disabled={isLoading || !profileReady}
+        className="w-full py-3.5 bg-blue-600 text-white font-semibold rounded-xl hover:bg-blue-700 transition-all disabled:opacity-50 flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20">
+        {isLoading ? <><div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />Booking...</> : <>
+          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+          Book Parcel
+        </>}
+      </button>
+    </form>
+  );
+}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Customer Name <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                name="customerName"
-                value={formData.customerName}
-                onChange={handleChange}
-                className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-                required
-              />
-            </div>
+// ─── Bulk Upload ──────────────────────────────────────────────────────────────
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Phone Number <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="tel"
-                name="customerPhone"
-                value={formData.customerPhone}
-                onChange={handleChange}
-                className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-                required
-              />
-            </div>
+function BulkUpload({ profile, profileReady }) {
+  const { getToken } = useAuth();
+  const fileRef = useRef(null);
+  const [rows, setRows] = useState(null);       // parsed rows
+  const [parseErrors, setParseErrors] = useState([]);
+  const [stage, setStage] = useState('upload'); // upload | preview | booking | done
+  const [progress, setProgress] = useState({ done: 0, total: 0 });
+  const [results, setResults] = useState([]);    // per-row results after booking
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                City <span className="text-red-500">*</span>
-              </label>
-              <select
-                name="customerCity"
-                value={formData.customerCity}
-                onChange={handleChange}
-                className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-                required
-              >
-                <option value="">Select City</option>
-                <option value="Islamabad">Islamabad</option>
-                <option value="Rawalpindi">Rawalpindi</option>
-              </select>
-            </div>
+  const downloadSample = () => {
+    const csv = generateSampleCSV();
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'easyship_bulk_template.csv'; a.click();
+    URL.revokeObjectURL(url);
+  };
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Alternate Phone
-              </label>
-              <input
-                type="tel"
-                name="alternateCustomerPhone"
-                value={formData.alternateCustomerPhone}
-                onChange={handleChange}
-                className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-              />
-            </div>
+  const handleFile = (file) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const { rows: parsed, errors } = parseCSV(e.target.result);
+      setRows(parsed);
+      setParseErrors(errors);
+      setStage('preview');
+    };
+    reader.readAsText(file);
+  };
 
-            <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Delivery Address <span className="text-red-500">*</span>
-              </label>
-              <textarea
-                name="deliveryAddress"
-                value={formData.deliveryAddress}
-                onChange={handleChange}
-                rows={2}
-                className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 resize-none"
-                required
-              />
-            </div>
+  const handleDrop = (e) => {
+    e.preventDefault();
+    const file = e.dataTransfer.files[0];
+    if (file?.name.endsWith('.csv')) handleFile(file);
+  };
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Delivery Area
-              </label>
-              <input
-                type="text"
-                name="deliveryArea"
-                value={formData.deliveryArea}
-                onChange={handleChange}
-                className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-              />
+  const validRows = rows?.filter(r => r._errors.length === 0) || [];
+  const errorRows = rows?.filter(r => r._errors.length > 0) || [];
+
+  const handleConfirm = async () => {
+    if (!profileReady || !validRows.length) return;
+    setStage('booking');
+    setProgress({ done: 0, total: validRows.length });
+    const token = await getToken();
+    const res = [];
+
+    for (let i = 0; i < validRows.length; i++) {
+      const row = validRows[i];
+      const payload = buildPayload({
+        customerName: row.customer_name,
+        customerPhone: row.customer_phone,
+        customerCity: row.city,
+        deliveryAddress: row.delivery_address,
+        totalCollectionAmount: row.amount,
+        parcelWeight: row.weight,
+        productName: row.product_name,
+        orderRefNumber: row.order_ref,
+        alternatePhone: row.alternate_phone,
+        prepaid: row.prepaid,
+      }, profile);
+
+      try {
+        const r = await fetch('/api/book', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+          body: JSON.stringify(payload),
+        });
+        const data = await r.json();
+        res.push(r.ok
+          ? { row: row._rowNum, status: 'ok', tracking_id: data.tracking_id }
+          : { row: row._rowNum, status: 'error', message: data.message || data.error || `Error ${r.status}` }
+        );
+      } catch (err) {
+        res.push({ row: row._rowNum, status: 'error', message: err.message });
+      }
+      setProgress({ done: i + 1, total: validRows.length });
+    }
+
+    setResults(res);
+    setStage('done');
+  };
+
+  const reset = () => { setRows(null); setParseErrors([]); setStage('upload'); setResults([]); if (fileRef.current) fileRef.current.value = ''; };
+
+  if (stage === 'upload') return (
+    <div className="space-y-5">
+      {/* Column guide */}
+      <div className="bg-white rounded-2xl border border-gray-200 p-5">
+        <h3 className="font-semibold text-gray-900 mb-3 text-sm">CSV Columns</h3>
+        <div className="grid grid-cols-2 gap-x-6 gap-y-1.5">
+          {CSV_COLUMNS.map(c => (
+            <div key={c.key} className="flex items-baseline gap-2 text-xs">
+              <span className={`font-mono font-medium ${c.required ? 'text-gray-900' : 'text-gray-400'}`}>{c.key}</span>
+              <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${c.required ? 'bg-blue-50 text-blue-600' : 'bg-gray-100 text-gray-400'}`}>
+                {c.required ? 'required' : 'optional'}
+              </span>
             </div>
-          </div>
+          ))}
         </div>
+        <button onClick={downloadSample}
+          className="mt-4 flex items-center gap-2 text-sm text-blue-600 font-medium hover:text-blue-700">
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+          Download sample CSV
+        </button>
+      </div>
 
-        {/* Supplier Information */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-6">
-          <div className="flex items-center gap-3 mb-4 pb-4 border-b border-gray-100">
-            <div className="w-10 h-10 bg-purple-50 rounded-xl flex items-center justify-center">
-              <svg className="w-5 h-5 text-purple-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-              </svg>
-            </div>
-            <h2 className="text-lg font-semibold text-gray-900">Supplier Information</h2>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Supplier Name <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                name="supplierName"
-                value={formData.supplierName}
-                onChange={handleChange}
-                className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-                required
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Supplier Phone <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="tel"
-                name="supplierPhone"
-                value={formData.supplierPhone}
-                onChange={handleChange}
-                className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-                required
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Supplier City <span className="text-red-500">*</span>
-              </label>
-              <select
-                name="supplierCity"
-                value={formData.supplierCity}
-                onChange={handleChange}
-                className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-                required
-              >
-                <option value="">Select City</option>
-                <option value="Faisalabad">Faisalabad</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Business Name
-              </label>
-              <input
-                type="text"
-                name="senderBusinessName"
-                value={formData.senderBusinessName}
-                onChange={handleChange}
-                className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-              />
-            </div>
-
-            <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Supplier Address <span className="text-red-500">*</span>
-              </label>
-              <textarea
-                name="supplierAddress"
-                value={formData.supplierAddress}
-                onChange={handleChange}
-                rows={2}
-                className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 resize-none"
-                required
-              />
-            </div>
-          </div>
+      {/* Drop zone */}
+      <div onDrop={handleDrop} onDragOver={e => e.preventDefault()}
+        className="border-2 border-dashed border-gray-300 rounded-2xl p-10 flex flex-col items-center gap-3 hover:border-blue-400 hover:bg-blue-50/30 transition-colors cursor-pointer"
+        onClick={() => fileRef.current?.click()}>
+        <svg className="w-10 h-10 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+        <div className="text-center">
+          <p className="text-gray-700 font-medium">Drop your CSV here</p>
+          <p className="text-gray-400 text-sm mt-1">or click to browse</p>
         </div>
+        <input ref={fileRef} type="file" accept=".csv" className="hidden" onChange={e => handleFile(e.target.files[0])} />
+      </div>
+    </div>
+  );
 
-        {/* Product Details */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-6">
-          <div className="flex items-center gap-3 mb-4 pb-4 border-b border-gray-100">
-            <div className="w-10 h-10 bg-green-50 rounded-xl flex items-center justify-center">
-              <svg className="w-5 h-5 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
-              </svg>
-            </div>
-            <h2 className="text-lg font-semibold text-gray-900">Product Details</h2>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Order Reference #
-              </label>
-              <input
-                type="text"
-                name="orderRefNumber"
-                value={formData.orderRefNumber}
-                onChange={handleChange}
-                className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Product Name
-              </label>
-              <input
-                type="text"
-                name="productName"
-                value={formData.productName}
-                onChange={handleChange}
-                className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Total Amount (PKR) <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="number"
-                name="totalCollectionAmount"
-                value={formData.totalCollectionAmount}
-                onChange={handleChange}
-                className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-                required
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Parcel Weight (kg) <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                name="parcelWeight"
-                value={formData.parcelWeight}
-                onChange={handleChange}
-                className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-                required
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Items Quantity
-              </label>
-              <input
-                type="number"
-                name="itemsQuantity"
-                value={formData.itemsQuantity}
-                onChange={handleChange}
-                min="1"
-                className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                SKU
-              </label>
-              <input
-                type="text"
-                name="sku"
-                value={formData.sku}
-                onChange={handleChange}
-                className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-              />
-            </div>
-
-            <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Transaction Notes
-              </label>
-              <textarea
-                name="transactionNotes"
-                value={formData.transactionNotes}
-                onChange={handleChange}
-                rows={2}
-                className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 resize-none"
-                placeholder="Any special instructions..."
-              />
-            </div>
-
-            <div className="flex gap-6">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  name="prepaid"
-                  checked={formData.prepaid}
-                  onChange={handleChange}
-                  className="w-4 h-4 rounded border-gray-300 text-blue-500 focus:ring-blue-500"
-                />
-                <span className="text-sm text-gray-700">Prepaid</span>
-              </label>
-
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  name="inventoryFlag"
-                  checked={formData.inventoryFlag}
-                  onChange={handleChange}
-                  className="w-4 h-4 rounded border-gray-300 text-blue-500 focus:ring-blue-500"
-                />
-                <span className="text-sm text-gray-700">Inventory Item</span>
-              </label>
-            </div>
-          </div>
+  if (stage === 'preview') return (
+    <div className="space-y-4">
+      {/* Summary bar */}
+      <div className="flex items-center gap-4 flex-wrap">
+        <div className="flex items-center gap-2 px-4 py-2 bg-green-50 border border-green-200 rounded-xl text-sm font-medium text-green-800">
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+          {validRows.length} ready to book
         </div>
+        {errorRows.length > 0 && (
+          <div className="flex items-center gap-2 px-4 py-2 bg-red-50 border border-red-200 rounded-xl text-sm font-medium text-red-800">
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M12 3a9 9 0 110 18A9 9 0 0112 3z" /></svg>
+            {errorRows.length} have errors (will be skipped)
+          </div>
+        )}
+        <button onClick={reset} className="ml-auto text-sm text-gray-400 hover:text-gray-600">Upload different file</button>
+      </div>
 
-        {/* Submit Button */}
-        <div className="flex justify-end gap-3">
-          <button
-            type="button"
-            onClick={() => setFormData({
-              customerName: '', customerPhone: '', customerCity: '', deliveryAddress: '',
-              supplierName: '', supplierPhone: '', supplierCity: '', supplierAddress: '',
-              totalCollectionAmount: '', parcelWeight: '', orderRefNumber: '',
-              alternateCustomerPhone: '', deliveryArea: '', senderBusinessName: '',
-              productName: '', itemsQuantity: 1, sku: '', productCode: '',
-              transactionNotes: '', prepaid: false, inventoryFlag: true,
-            })}
-            className="px-6 py-3 bg-gray-100 text-gray-700 font-medium rounded-xl hover:bg-gray-200 transition-all"
-          >
-            Clear Form
-          </button>
-          <button
-            type="submit"
-            disabled={isLoading}
-            className="px-6 py-3 bg-blue-500 text-white font-semibold rounded-xl
-                       hover:bg-blue-600 transition-all disabled:bg-gray-400
-                       flex items-center gap-2"
-          >
-            {isLoading ? (
-              <>
-                <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                Booking...
-              </>
-            ) : (
-              <>
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                </svg>
-                Book Parcel
-              </>
+      {/* Preview table */}
+      <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead className="bg-gray-50 border-b border-gray-200">
+              <tr>
+                <th className="px-3 py-2.5 text-left text-gray-500 font-medium w-10">#</th>
+                <th className="px-3 py-2.5 text-left text-gray-500 font-medium">Customer</th>
+                <th className="px-3 py-2.5 text-left text-gray-500 font-medium">Phone</th>
+                <th className="px-3 py-2.5 text-left text-gray-500 font-medium">City</th>
+                <th className="px-3 py-2.5 text-left text-gray-500 font-medium">Address</th>
+                <th className="px-3 py-2.5 text-left text-gray-500 font-medium">Amount</th>
+                <th className="px-3 py-2.5 text-left text-gray-500 font-medium">Wt.</th>
+                <th className="px-3 py-2.5 text-left text-gray-500 font-medium">Product</th>
+                <th className="px-3 py-2.5 text-left text-gray-500 font-medium">Ref</th>
+                <th className="px-3 py-2.5 text-left text-gray-500 font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {rows.map((row) => (
+                <tr key={row._rowNum} className={row._errors.length ? 'bg-red-50/60' : 'hover:bg-gray-50'}>
+                  <td className="px-3 py-2 text-gray-400">{row._rowNum}</td>
+                  <td className={`px-3 py-2 font-medium ${!row.customer_name ? 'text-red-500' : 'text-gray-900'}`}>{row.customer_name || '—'}</td>
+                  <td className={`px-3 py-2 ${!row.customer_phone ? 'text-red-500' : 'text-gray-700'}`}>{row.customer_phone || '—'}</td>
+                  <td className={`px-3 py-2 ${!row.city ? 'text-red-500' : 'text-gray-700'}`}>{row.city || '—'}</td>
+                  <td className="px-3 py-2 text-gray-700 max-w-[180px] truncate">{row.delivery_address || <span className="text-red-500">—</span>}</td>
+                  <td className={`px-3 py-2 ${!row.amount ? 'text-red-500' : 'text-gray-700'}`}>{row.amount ? `Rs. ${row.amount}` : '—'}</td>
+                  <td className={`px-3 py-2 ${!row.weight ? 'text-red-500' : 'text-gray-700'}`}>{row.weight ? `${row.weight}kg` : '—'}</td>
+                  <td className="px-3 py-2 text-gray-500">{row.product_name || '—'}</td>
+                  <td className="px-3 py-2 text-gray-500">{row.order_ref || '—'}</td>
+                  <td className="px-3 py-2">
+                    {row._errors.length === 0
+                      ? <span className="text-green-600 font-medium">✓</span>
+                      : <span className="text-red-500" title={row._errors.join(', ')}>⚠ {row._errors[0]}</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {validRows.length > 0 && (
+        <button onClick={handleConfirm} disabled={!profileReady}
+          className="w-full py-3.5 bg-blue-600 text-white font-semibold rounded-xl hover:bg-blue-700 transition-all disabled:opacity-50 flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20">
+          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4M7 21h10a2 2 0 002-2V9l-5-5H7a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+          Confirm & Book {validRows.length} Parcel{validRows.length > 1 ? 's' : ''}
+        </button>
+      )}
+    </div>
+  );
+
+  if (stage === 'booking') return (
+    <div className="bg-white rounded-2xl border border-gray-200 p-10 flex flex-col items-center gap-5">
+      <div className="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin" />
+      <div className="text-center">
+        <p className="font-semibold text-gray-900">Booking parcels...</p>
+        <p className="text-gray-500 text-sm mt-1">{progress.done} of {progress.total} done</p>
+      </div>
+      <div className="w-full max-w-xs bg-gray-100 rounded-full h-2">
+        <div className="bg-blue-500 h-2 rounded-full transition-all" style={{ width: `${(progress.done / progress.total) * 100}%` }} />
+      </div>
+      <p className="text-xs text-gray-400">Please keep this page open</p>
+    </div>
+  );
+
+  if (stage === 'done') {
+    const booked = results.filter(r => r.status === 'ok');
+    const failed = results.filter(r => r.status === 'error');
+    return (
+      <div className="space-y-4">
+        <div className="bg-white rounded-2xl border border-gray-200 p-6">
+          <div className="flex gap-4 mb-5">
+            <div className="flex-1 p-4 bg-green-50 border border-green-200 rounded-xl text-center">
+              <p className="text-2xl font-bold text-green-700">{booked.length}</p>
+              <p className="text-sm text-green-600 mt-1">Booked successfully</p>
+            </div>
+            {failed.length > 0 && (
+              <div className="flex-1 p-4 bg-red-50 border border-red-200 rounded-xl text-center">
+                <p className="text-2xl font-bold text-red-700">{failed.length}</p>
+                <p className="text-sm text-red-600 mt-1">Failed</p>
+              </div>
             )}
-          </button>
+          </div>
+
+          <div className="space-y-2 max-h-72 overflow-y-auto">
+            {results.map((r, i) => (
+              <div key={i} className={`flex items-center justify-between px-4 py-2.5 rounded-xl text-sm ${r.status === 'ok' ? 'bg-green-50' : 'bg-red-50'}`}>
+                <span className="text-gray-500">Row {r.row}</span>
+                {r.status === 'ok'
+                  ? <span className="font-mono font-semibold text-green-800">{r.tracking_id}</span>
+                  : <span className="text-red-700">{r.message}</span>}
+              </div>
+            ))}
+          </div>
         </div>
-      </form>
+
+        <button onClick={reset}
+          className="w-full py-3 border border-gray-200 rounded-xl text-gray-600 font-medium hover:bg-gray-50 transition-all text-sm">
+          Upload another file
+        </button>
+      </div>
+    );
+  }
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+const IC = "w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 text-sm";
+
+function Field({ label, required, children }) {
+  return (
+    <div>
+      <label className="block text-sm font-medium text-gray-700 mb-1">
+        {label} {required && <span className="text-red-500">*</span>}
+      </label>
+      {children}
+    </div>
+  );
+}
+
+function buildPayload(form, profile) {
+  return {
+    customerName: form.customerName,
+    customerPhone: form.customerPhone,
+    customerCity: form.customerCity,
+    deliveryAddress: form.deliveryAddress,
+    totalCollectionAmount: parseFloat(form.totalCollectionAmount) || 0,
+    parcelWeight: parseFloat(form.parcelWeight) || 0,
+    supplierName: profile.businessName,
+    supplierPhone: profile.contactPhone,
+    supplierCity: profile.city,
+    supplierAddress: profile.address,
+    senderBusinessName: profile.businessName,
+    alternateCustomerPhone: form.alternatePhone?.trim() || '',
+    orderRefNumber: form.orderRefNumber?.trim() || '',
+    productName: form.productName?.trim() || '',
+    prepaid: !!form.prepaid,
+    itemsQuantity: 1,
+    deliveryArea: '',
+    sku: '',
+    productCode: '',
+    transactionNotes: '',
+    inventoryFlag: true,
+  };
+}
+
+// ─── Page ─────────────────────────────────────────────────────────────────────
+
+export default function BookParcelPage() {
+  const [tab, setTab] = useState('single');
+  const [profile, setProfile] = useState(null);
+
+  useEffect(() => { setProfile(loadProfile()); }, []);
+
+  const profileReady = isProfileComplete(profile);
+
+  return (
+    <div className="max-w-3xl mx-auto">
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold text-gray-900">Book Parcel</h1>
+        <p className="text-gray-500 text-sm mt-1">Single order or bulk upload via CSV</p>
+      </div>
+
+      {!profileReady && (
+        <div className="mb-5 p-4 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-800 flex items-start gap-3">
+          <svg className="w-5 h-5 mt-0.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M12 3a9 9 0 110 18A9 9 0 0112 3z" /></svg>
+          <span>Set up your <Link href="/dashboard/profile" className="font-semibold underline">Business Profile</Link> first — your pickup address is required for every label.</span>
+        </div>
+      )}
+
+      {/* Tabs */}
+      <div className="flex bg-gray-100 rounded-xl p-1 mb-6 w-fit">
+        {[['single', 'Single Booking'], ['bulk', 'Bulk Upload (CSV)']].map(([key, label]) => (
+          <button key={key} onClick={() => setTab(key)}
+            className={`px-5 py-2 rounded-lg text-sm font-semibold transition-all ${tab === key ? 'bg-white text-gray-900 shadow' : 'text-gray-500 hover:text-gray-700'}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'single'
+        ? <SingleBooking profile={profile} profileReady={profileReady} />
+        : <BulkUpload profile={profile} profileReady={profileReady} />}
     </div>
   );
 }

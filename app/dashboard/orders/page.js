@@ -7,8 +7,10 @@
 // ============================================
 
 import { useState, useEffect } from 'react';
+import { useAuth } from '@/contexts/AuthContext';
 
 export default function OrdersPage() {
+  const { getToken } = useAuth();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -24,8 +26,10 @@ export default function OrdersPage() {
     setError(null);
 
     try {
-      // Call OUR API route (not external API directly)
-      const response = await fetch(`/api/orders?page=${pageNum}&page_size=20`);
+      const token = await getToken();
+      const response = await fetch(`/api/orders?page=${pageNum}&page_size=20`, {
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
       const data = await response.json();
 
       if (response.ok) {

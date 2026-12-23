@@ -18,7 +18,8 @@ export default function Header() {
   const tabs = [
     { href: '/dashboard/book', label: 'Book Parcel', icon: 'plus' },
     { href: '/dashboard/orders', label: 'My Orders', icon: 'list' },
-    { href: '/dashboard/track', label: 'Track Parcel', icon: 'search' },
+    { href: '/dashboard/track', label: 'Track', icon: 'search' },
+    { href: '/dashboard/profile', label: 'Profile', icon: 'profile' },
   ];
 
   // Check if current path matches tab
@@ -63,6 +64,11 @@ export default function Header() {
             {tab.icon === 'search' && (
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+            )}
+            {tab.icon === 'profile' && (
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
               </svg>
             )}
             {tab.label}

@@ -7,8 +7,10 @@
 // ============================================
 
 import { useState } from 'react';
+import { useAuth } from '@/contexts/AuthContext';
 
 export default function TrackPage() {
+  const { getToken } = useAuth();
   const [trackingId, setTrackingId] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -28,7 +30,10 @@ export default function TrackPage() {
     setTrackingData(null);
 
     try {
-      const response = await fetch(`/api/track?id=${trackingId.trim()}`);
+      const token = await getToken();
+      const response = await fetch(`/api/track?id=${trackingId.trim()}`, {
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
       const data = await response.json();
 
       if (response.ok) {

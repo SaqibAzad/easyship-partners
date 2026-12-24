@@ -4,7 +4,7 @@
 // OVERVIEW (/dashboard)
 // ============================================
 // Where the parcels booked in the period are now, delivery and return rates,
-// deliveries fail. Refreshes every minute.
+// cities, daily trend and why deliveries fail. Refreshes every minute.
 // ============================================
 
 import { useCallback, useEffect, useState } from 'react';

@@ -7,7 +7,7 @@
 // (calls, talk time, location) and a way to tell EasyShip what to do next.
 // ============================================
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { clientApi, formatWhen, rupees } from '@/lib/clientApi';
@@ -26,6 +26,47 @@ function talk(seconds) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
+const SORTS = [
+  ['attempt_desc', 'Latest attempt first'],
+  ['attempt_asc', 'Oldest attempt first'],
+  ['booked_desc', 'Newest booking first'],
+  ['booked_asc', 'Oldest booking first'],
+  ['value_desc', 'Highest order value'],
+  ['value_asc', 'Lowest order value'],
+  ['attempts_desc', 'Most attempts'],
+];
+
+const time = (v) => (v ? new Date(v).getTime() : 0);
+
+function sortRows(rows, key) {
+  const by = {
+    attempt_desc: (a, b) => time(b.last_attempt?.at) - time(a.last_attempt?.at),
+    attempt_asc: (a, b) => time(a.last_attempt?.at) - time(b.last_attempt?.at),
+    booked_desc: (a, b) => time(b.booked_at) - time(a.booked_at),
+    booked_asc: (a, b) => time(a.booked_at) - time(b.booked_at),
+    value_desc: (a, b) => b.cod - a.cod,
+    value_asc: (a, b) => a.cod - b.cod,
+    attempts_desc: (a, b) => b.attempts - a.attempts || time(b.last_attempt?.at) - time(a.last_attempt?.at),
+  }[key];
+  return [...rows].sort(by);
+}
+
+// Every word must appear somewhere in the parcel's text. Phone numbers match
+// on digits, so 0300 123 and +92300123 both find +92300123....
+function matches(a, words) {
+  if (!words.length) return true;
+  const text = [
+    a.tracking_id, a.order_ref, a.customer_name, a.customer_phone, a.city, a.address,
+    a.last_attempt?.reason, a.last_attempt?.rider_name, a.instruction?.label,
+  ].filter(Boolean).join(' ').toLowerCase();
+  const digits = (a.customer_phone || '').replace(/\D/g, '');
+  return words.every((w) => {
+    if (text.includes(w)) return true;
+    const d = w.replace(/\D/g, '').replace(/^(92|0)/, '');
+    return d.length >= 4 && d === w.replace(/[\s+-]/g, '').replace(/^(92|0)/, '') && digits.includes(d);
+  });
+}
+
 function AttemptCard({ a, getToken, onSaved }) {
   const [open, setOpen] = useState(false);
   const last = a.last_attempt;
@@ -38,6 +79,7 @@ function AttemptCard({ a, getToken, onSaved }) {
               {a.tracking_id}
             </Link>
             {a.order_ref && <span className="text-xs text-gray-500">Order {a.order_ref}</span>}
+            {a.booked_at && <span className="text-xs text-gray-500">· Booked {formatWhen(a.booked_at)}</span>}
             <span className="text-xs font-semibold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-lg">
               {a.attempts > 1 ? `${a.attempts} attempts` : '1 attempt'}
             </span>
@@ -110,6 +152,8 @@ export default function AttemptsPage() {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState(null);
   const [filter, setFilter] = useState('todo');
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState('attempt_desc');
 
   const load = useCallback(async () => {
     try {
@@ -125,7 +169,12 @@ export default function AttemptsPage() {
   const onSaved = (tid, saved) => setRows((rs) => rs.map((r) => (r.tracking_id === tid ? { ...r, instruction: saved } : r)));
 
   const todo = (rows || []).filter((r) => !r.instruction);
-  const shown = filter === 'todo' ? todo : rows || [];
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = useMemo(
+    () => sortRows((filter === 'todo' ? todo : rows || []).filter((r) => matches(r, words)), sort),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rows, filter, query, sort],
+  );
 
   return (
     <div className="space-y-5">
@@ -144,11 +193,36 @@ export default function AttemptsPage() {
         </div>
       </div>
 
+      <div className="flex flex-wrap gap-3">
+        <label className="relative flex-1 min-w-[240px]">
+          <span className="sr-only">Search</span>
+          <svg className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search tracking ID, order #, name, phone, address, city, reason, rider"
+            className="w-full pl-9 pr-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20" />
+        </label>
+        <label className="flex items-center gap-2 text-sm text-gray-600">
+          Sort by
+          <select value={sort} onChange={(e) => setSort(e.target.value)}
+            className="px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-blue-500">
+            {SORTS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+          </select>
+        </label>
+      </div>
+      {rows && query && (
+        <p className="text-sm text-gray-500" aria-live="polite">
+          {shown.length} match{shown.length === 1 ? '' : 'es'} for “{query}”
+          <button onClick={() => setQuery('')} className="ml-2 text-blue-600 font-medium hover:underline">Clear</button>
+        </p>
+      )}
+
       {error && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-xl text-sm">{error}</div>}
       {!rows && !error && [...Array(3)].map((_, i) => <div key={i} className="h-48 bg-white border border-gray-200 rounded-2xl animate-pulse" />)}
       {rows && shown.length === 0 && (
         <div className="bg-white rounded-2xl border border-gray-200 p-10 text-center text-gray-500">
-          {filter === 'todo' && rows.length ? 'You have answered every failed attempt.' : 'No failed attempts right now.'}
+          {query ? 'Nothing matches your search.' : filter === 'todo' && rows.length ? 'You have answered every failed attempt.' : 'No failed attempts right now.'}
         </div>
       )}
       {shown.map((a) => <AttemptCard key={a.tracking_id} a={a} getToken={getToken} onSaved={onSaved} />)}

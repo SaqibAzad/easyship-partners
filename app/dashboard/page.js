@@ -13,7 +13,80 @@ import { useAuth } from '@/contexts/AuthContext';
 import { clientApi, rupees } from '@/lib/clientApi';
 
 const REFRESH_MS = 60000;
-const RANGES = [7, 30, 90];
+
+// Dates are Pakistan days, as YYYY-MM-DD.
+function pktDay(offsetDays = 0) {
+  const d = new Date(Date.now() + offsetDays * 86400000);
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(d);
+}
+
+function presetRange(key) {
+  const today = pktDay();
+  switch (key) {
+    case 'today': return [today, today];
+    case 'yesterday': return [pktDay(-1), pktDay(-1)];
+    case '7d': return [pktDay(-6), today];
+    case '30d': return [pktDay(-29), today];
+    case 'month': return [`${today.slice(0, 8)}01`, today];
+    case 'lastmonth': {
+      const [y, m] = today.split('-').map(Number);
+      const first = new Date(Date.UTC(m === 1 ? y - 1 : y, (m + 10) % 12, 1));
+      const last = new Date(Date.UTC(y, m - 1, 0));
+      return [first.toISOString().slice(0, 10), last.toISOString().slice(0, 10)];
+    }
+    default: return null;
+  }
+}
+
+const PRESETS = [
+  ['today', 'Today'], ['yesterday', 'Yesterday'], ['7d', 'Last 7 days'], ['30d', 'Last 30 days'],
+  ['month', 'This month'], ['lastmonth', 'Last month'], ['custom', 'Custom'],
+];
+
+function rangeLabel(start, end) {
+  const f = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-PK', { day: 'numeric', month: 'short', year: 'numeric' });
+  return start === end ? f(start) : `${f(start)} – ${f(end)}`;
+}
+
+const DATE_IC = 'px-3 py-1.5 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20';
+
+function DateFilter({ preset, start, end, onChange }) {
+  const today = pktDay();
+  const pick = (key) => {
+    if (key === 'custom') onChange({ preset: 'custom', start, end });
+    else {
+      const [s, e] = presetRange(key);
+      onChange({ preset: key, start: s, end: e });
+    }
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <div className="inline-flex flex-wrap bg-white border border-gray-200 rounded-xl p-1" role="group" aria-label="Date range">
+        {PRESETS.map(([k, label]) => (
+          <button key={k} onClick={() => pick(k)} aria-pressed={preset === k}
+            className={`px-3 py-1.5 text-sm font-medium rounded-lg ${preset === k ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-50'}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {preset === 'custom' && (
+        <div className="flex items-center gap-2">
+          <label className="text-sm text-gray-600">
+            <span className="sr-only">From</span>
+            <input type="date" className={DATE_IC} value={start} max={end || today}
+              onChange={(e) => e.target.value && onChange({ preset, start: e.target.value, end })} />
+          </label>
+          <span className="text-gray-400 text-sm">to</span>
+          <label className="text-sm text-gray-600">
+            <span className="sr-only">To</span>
+            <input type="date" className={DATE_IC} value={end} min={start} max={today}
+              onChange={(e) => e.target.value && onChange({ preset, start, end: e.target.value })} />
+          </label>
+        </div>
+      )}
+    </div>
+  );
+}
 
 // Outcome colours (validated as a set; yellow is below 3:1, so the chart has
 // a legend, tooltips and a table view).
@@ -42,7 +115,7 @@ function OutcomeChart({ trend }) {
   const W = 720, H = 220, L = 36, B = 24, T = 8;
   const max = Math.max(4, ...trend.map((d) => d.delivered + d.attempted + d.returned));
   const step = (W - L) / Math.max(trend.length, 1);
-  const bw = Math.max(3, Math.min(28, step - 4));
+  const bw = Math.max(1, Math.min(28, step - (step > 6 ? 4 : 1)));
   const y = (v) => T + (H - T - B) * (1 - v / max);
   const ticks = [0, Math.round(max / 2), max];
   const every = Math.ceil(trend.length / 8);
@@ -111,19 +184,22 @@ function Rate({ value }) {
 
 export default function OverviewPage() {
   const { getToken } = useAuth();
-  const [days, setDays] = useState(30);
+  const [range, setRange] = useState(() => {
+    const [start, end] = presetRange('30d');
+    return { preset: '30d', start, end };
+  });
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [showTable, setShowTable] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      setData(await clientApi(getToken, `dashboard?days=${days}`));
+      setData(await clientApi(getToken, `dashboard?start=${range.start}&end=${range.end}`));
       setError(null);
     } catch (err) {
       setError(err.message);
     }
-  }, [getToken, days]);
+  }, [getToken, range.start, range.end]);
 
   useEffect(() => {
     load();
@@ -143,14 +219,7 @@ export default function OverviewPage() {
             Your parcels at a glance{data && ` · updated ${new Date(data.generated_at).toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' })}`}
           </p>
         </div>
-        <div className="inline-flex bg-white border border-gray-200 rounded-xl p-1" role="group" aria-label="Period">
-          {RANGES.map((r) => (
-            <button key={r} onClick={() => setDays(r)} aria-pressed={days === r}
-              className={`px-3 py-1.5 text-sm font-medium rounded-lg ${days === r ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-50'}`}>
-              {r} days
-            </button>
-          ))}
-        </div>
+        <DateFilter {...range} onChange={setRange} />
       </div>
 
       {error && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-xl text-sm">{error}</div>}
@@ -176,18 +245,21 @@ export default function OverviewPage() {
           )}
 
           <section>
-            <h2 className="text-sm font-semibold text-gray-700 mb-2">Today</h2>
+            <h2 className="text-sm font-semibold text-gray-700 mb-2">
+              What happened · {rangeLabel(data.start, data.end)}
+            </h2>
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-              <Tile label="Booked" value={data.today.booked} accent={C.booked} />
-              <Tile label="Out for delivery" value={data.today.out_for_delivery} sub={`${data.live.out_for_delivery} with riders now`} />
-              <Tile label="Delivered" value={data.today.delivered} accent={C.delivered} />
-              <Tile label="Attempted" value={data.today.attempted} accent={C.attempted} />
-              <Tile label="Returned" value={data.today.returned} accent={C.returned} />
+              <Tile label="Booked" value={data.movement.booked.toLocaleString()} accent={C.booked} />
+              <Tile label="Out for delivery" value={data.movement.out_for_delivery.toLocaleString()} sub={`${data.live.out_for_delivery} with riders now`} />
+              <Tile label="Delivered" value={data.movement.delivered.toLocaleString()} accent={C.delivered} />
+              <Tile label="Attempted" value={data.movement.attempted.toLocaleString()} accent={C.attempted} />
+              <Tile label="Returned" value={data.movement.returned.toLocaleString()} accent={C.returned} />
             </div>
+            <p className="text-xs text-gray-500 mt-2">Parcels that reached each status in this period, whenever they were booked.</p>
           </section>
 
           <section>
-            <h2 className="text-sm font-semibold text-gray-700 mb-2">Parcels booked in the last {days} days</h2>
+            <h2 className="text-sm font-semibold text-gray-700 mb-2">How the parcels booked in this period are doing</h2>
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
               <Tile label="Booked" value={w.booked.toLocaleString()} sub={`${w.cancelled} cancelled`} />
               <Tile label="Delivery rate" value={<Rate value={data.delivery_rate} />} sub={`${w.delivered.toLocaleString()} delivered`} />

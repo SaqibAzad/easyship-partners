@@ -16,14 +16,16 @@ export default function Header() {
 
   // Navigation tabs
   const tabs = [
-    { href: '/dashboard/book', label: 'Book Parcel', icon: 'plus' },
-    { href: '/dashboard/orders', label: 'My Orders', icon: 'list' },
+    { href: '/dashboard', label: 'Overview', icon: 'chart' },
+    { href: '/dashboard/book', label: 'Book', icon: 'plus' },
+    { href: '/dashboard/orders', label: 'Orders', icon: 'list' },
+    { href: '/dashboard/attempts', label: 'Attempts', icon: 'alert' },
     { href: '/dashboard/track', label: 'Track', icon: 'search' },
     { href: '/dashboard/profile', label: 'Profile', icon: 'profile' },
   ];
 
   // Check if current path matches tab
-  const isActive = (href) => pathname === href;
+  const isActive = (href) => pathname === href || (href === '/dashboard/orders' && pathname?.startsWith('/dashboard/parcels'));
 
   return (
     <header className="bg-slate-900 px-6 py-4 flex items-center justify-between sticky top-0 z-50">
@@ -51,6 +53,16 @@ export default function Header() {
                 : 'text-white/70 border border-white/10 hover:bg-white/5 hover:text-white'
               }`}
           >
+            {tab.icon === 'chart' && (
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 19V13m4 6V9m4 10V5M5 19v-3" />
+              </svg>
+            )}
+            {tab.icon === 'alert' && (
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" />
+              </svg>
+            )}
             {tab.icon === 'plus' && (
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />

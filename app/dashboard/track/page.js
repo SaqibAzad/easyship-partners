@@ -7,6 +7,7 @@
 // ============================================
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import DeliveryProof from '@/components/DeliveryProof';
 
@@ -160,6 +161,11 @@ export default function TrackPage() {
               <div>
                 <h3 className="text-2xl font-bold">{getCurrentStatus(trackingData)}</h3>
                 <p className="text-white/80">Tracking: {trackingId}</p>
+                {trackedId && (
+                  <Link href={`/dashboard/parcels/${encodeURIComponent(trackedId)}`} className="text-sm font-semibold underline text-white">
+                    Open full parcel page
+                  </Link>
+                )}
               </div>
             </div>
 

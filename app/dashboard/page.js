@@ -3,8 +3,8 @@
 // ============================================
 // OVERVIEW (/dashboard)
 // ============================================
-// Today's movement, delivery and return rates, cities, daily trend and why
-// deliveries fail. Refreshes every minute.
+// Where the parcels booked in the period are now, delivery and return rates,
+// cities, daily trend and why deliveries fail. Refreshes every minute.
 // ============================================
 
 import { useCallback, useEffect, useState } from 'react';
@@ -177,6 +177,55 @@ function OutcomeChart({ trend }) {
   );
 }
 
+// Parcels booked in the period, split by where they are now. Adds up to the
+// booked total. Colours validated as an adjacent set in this order; cancelled
+// is neutral grey. Every segment is also a labelled tile with its count.
+const SPLIT = [
+  { key: 'in_transit', label: 'In transit', color: '#00b894', hint: 'booked, picked or at the warehouse' },
+  { key: 'out_for_delivery', label: 'Out for delivery', color: '#257de0', hint: 'with a rider' },
+  { key: 'attempted', label: 'Attempted', color: '#f2a600', hint: 'waiting for another try' },
+  { key: 'delivered', label: 'Delivered', color: '#008a17' },
+  { key: 'returned', label: 'Returned', color: '#ec4647' },
+  { key: 'cancelled', label: 'Cancelled', color: '#9ca3af' },
+];
+
+function StatusSplit({ w }) {
+  const [hover, setHover] = useState(null);
+  const value = (k) => (k === 'returned' ? w.returned + w.returning : w[k]);
+  const total = w.booked;
+  const pct = (n) => (total ? Math.round((1000 * n) / total) / 10 : 0);
+  if (!total) return <p className="text-sm text-gray-500 mt-3">No parcels booked in this period.</p>;
+  return (
+    <div className="mt-4">
+      <div className="flex h-4 w-full gap-0.5 rounded-full overflow-hidden" role="img"
+        aria-label={SPLIT.map((s) => `${s.label} ${value(s.key)}`).join(', ')}>
+        {SPLIT.filter((s) => value(s.key) > 0).map((s) => (
+          <div key={s.key} style={{ width: `${(100 * value(s.key)) / total}%`, background: s.color, minWidth: 3 }}
+            className={`transition-opacity ${hover && hover !== s.key ? 'opacity-40' : ''}`}
+            title={`${s.label}: ${value(s.key).toLocaleString()} (${pct(value(s.key))}%)`}
+            onMouseEnter={() => setHover(s.key)} onMouseLeave={() => setHover(null)} />
+        ))}
+      </div>
+      <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        {SPLIT.map((s) => (
+          <div key={s.key} onMouseEnter={() => setHover(s.key)} onMouseLeave={() => setHover(null)}
+            className={`rounded-xl border p-3 transition-colors ${hover === s.key ? 'border-gray-400' : 'border-gray-200'}`}>
+            <div className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm" style={{ background: s.color }} aria-hidden="true" />
+              <span className="text-xs font-medium text-gray-600">{s.label}</span>
+            </div>
+            <p className="text-xl font-bold text-gray-900 tabular-nums mt-1">{value(s.key).toLocaleString()}</p>
+            <p className="text-xs text-gray-500 tabular-nums">
+              {pct(value(s.key))}%
+              {s.key === 'returned' && w.returning > 0 ? ` · ${w.returning.toLocaleString()} on the way back` : s.hint ? ` · ${s.hint}` : ''}
+            </p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Rate({ value }) {
   if (value == null) return <span className="text-gray-400">—</span>;
   return <span className="tabular-nums">{value}%</span>;
@@ -244,32 +293,25 @@ export default function OverviewPage() {
             </Link>
           )}
 
-          <section>
-            <h2 className="text-sm font-semibold text-gray-700 mb-2">
-              What happened · {rangeLabel(data.start, data.end)}
-            </h2>
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-              <Tile label="Booked" value={data.movement.booked.toLocaleString()} accent={C.booked} />
-              <Tile label="Out for delivery" value={data.movement.out_for_delivery.toLocaleString()} sub={`${data.live.out_for_delivery} with riders now`} />
-              <Tile label="Delivered" value={data.movement.delivered.toLocaleString()} accent={C.delivered} />
-              <Tile label="Attempted" value={data.movement.attempted.toLocaleString()} accent={C.attempted} />
-              <Tile label="Returned" value={data.movement.returned.toLocaleString()} accent={C.returned} />
+          <section className="bg-white rounded-2xl border border-gray-200 p-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="font-semibold text-gray-900">
+                Where your {w.booked.toLocaleString()} parcels are now
+              </h2>
+              <p className="text-sm text-gray-500">Booked {rangeLabel(data.start, data.end)}</p>
             </div>
-            <p className="text-xs text-gray-500 mt-2">Parcels that reached each status in this period, whenever they were booked.</p>
+            <StatusSplit w={w} />
           </section>
 
           <section>
-            <h2 className="text-sm font-semibold text-gray-700 mb-2">How the parcels booked in this period are doing</h2>
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-              <Tile label="Booked" value={w.booked.toLocaleString()} sub={`${w.cancelled} cancelled`} />
-              <Tile label="Delivery rate" value={<Rate value={data.delivery_rate} />} sub={`${w.delivered.toLocaleString()} delivered`} />
-              <Tile label="Return rate" value={<Rate value={data.return_rate} />} sub={`${(w.returned + w.returning).toLocaleString()} returned or returning`} />
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <Tile label="Delivery rate" value={<Rate value={data.delivery_rate} />} sub="of finished parcels" />
+              <Tile label="Return rate" value={<Rate value={data.return_rate} />} sub="of finished parcels" />
               <Tile label="Days to deliver" value={data.avg_days_to_deliver ?? '—'} sub="average, booking to delivery" />
-              <Tile label="Cash collected" value={rupees(w.cod_delivered)} sub="on delivered parcels" />
+              <Tile label="COD delivered" value={rupees(w.cod_delivered)} sub="cash on delivery of delivered parcels" />
             </div>
             <p className="text-xs text-gray-500 mt-2">
-              Still on the way: {w.in_transit} in transit, {w.out_for_delivery} out for delivery, {w.attempted} attempted.
-              Rates count finished parcels only.
+              Finished means delivered, returned or on the way back. {data.live.out_for_delivery} parcels are with riders right now.
             </p>
           </section>
 

@@ -6,19 +6,24 @@
 // Track parcels by tracking ID with timeline display
 // ============================================
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useAuth } from '@/contexts/AuthContext';
+import DeliveryProof from '@/components/DeliveryProof';
 
 export default function TrackPage() {
+  const { getToken } = useAuth();
   const [trackingId, setTrackingId] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [trackingData, setTrackingData] = useState(null);
+  const [trackedId, setTrackedId] = useState(null);
 
   // Handle tracking
-  const handleTrack = async (e) => {
+  const handleTrack = async (e, idOverride) => {
     e?.preventDefault();
-    
-    if (!trackingId.trim()) {
+    const id = (idOverride ?? trackingId).trim();
+
+    if (!id) {
       setError('Please enter a tracking number');
       return;
     }
@@ -28,11 +33,15 @@ export default function TrackPage() {
     setTrackingData(null);
 
     try {
-      const response = await fetch(`/api/track?id=${trackingId.trim()}`);
+      const token = await getToken();
+      const response = await fetch(`/api/track?id=${encodeURIComponent(id)}`, {
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
       const data = await response.json();
 
       if (response.ok) {
         setTrackingData(data);
+        setTrackedId(id);
       } else {
         setError(data.error || data.detail || 'Could not find tracking information');
       }
@@ -42,6 +51,16 @@ export default function TrackPage() {
 
     setLoading(false);
   };
+
+  // Opened from the Orders list: /dashboard/track?id=ISB...
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('id');
+    if (id) {
+      setTrackingId(id);
+      handleTrack(null, id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Format date
   const formatDate = (dateStr) => {
@@ -180,6 +199,8 @@ export default function TrackPage() {
                 })
               )}
             </div>
+
+            {trackedId && <DeliveryProof trackingId={trackedId} getToken={getToken} />}
           </div>
         )}
 

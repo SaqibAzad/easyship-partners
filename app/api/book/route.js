@@ -1,53 +1,24 @@
-// ============================================
-// API ROUTE: /api/book
-// ============================================
-// This is a SERVER-SIDE route that proxies requests to the logistics API
-//
-// WHY USE API ROUTES?
-// 1. No CORS issues - server-to-server requests don't have CORS
-// 2. API keys stay secret - never exposed to browser
-// 3. Can add validation, logging, rate limiting
-//
-// HOW IT WORKS:
-// Browser → /api/book → External API → Response back to browser
-// ============================================
-
 import { NextResponse } from 'next/server';
+import { getPartnerFromToken } from '@/lib/serverAuth';
 
 export async function POST(request) {
   try {
-    // Get request body
+    const { apiKey } = await getPartnerFromToken(request.headers.get('Authorization'));
     const body = await request.json();
 
-    // API configuration from environment variables
-    const API_URL = process.env.API_BASE_URL + '/book';
-    const API_KEY = process.env.API_KEY;
-
-    console.log('Booking request:', body);
-
-    // Forward request to external API
-    const response = await fetch(API_URL, {
+    const response = await fetch(process.env.API_BASE_URL + '/book', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-api-key': API_KEY,
+        'x-api-key': apiKey,
       },
       body: JSON.stringify(body),
     });
 
-    // Get response data
     const data = await response.json();
-
-    console.log('Booking response:', response.status, data);
-
-    // Return response to client
     return NextResponse.json(data, { status: response.status });
-
   } catch (error) {
-    console.error('Booking API error:', error);
-    return NextResponse.json(
-      { error: 'Failed to book parcel', details: error.message },
-      { status: 500 }
-    );
+    const isAuth = ['token', 'pending', 'Partner', 'partner', 'API key'].some(w => error.message.includes(w));
+    return NextResponse.json({ error: error.message }, { status: isAuth ? 401 : 500 });
   }
 }

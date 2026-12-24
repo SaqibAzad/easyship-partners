@@ -253,7 +253,7 @@ export default function OverviewPage() {
               <Tile label="Out for delivery" value={data.movement.out_for_delivery.toLocaleString()} sub={`${data.live.out_for_delivery} with riders now`} />
               <Tile label="Delivered" value={data.movement.delivered.toLocaleString()} accent={C.delivered} />
               <Tile label="Attempted" value={data.movement.attempted.toLocaleString()} accent={C.attempted} />
-              <Tile label="Returned" value={data.movement.returned.toLocaleString()} accent={C.returned} />
+              <Tile label="Returned" value={data.movement.returned.toLocaleString()} sub="includes parcels on the way back" accent={C.returned} />
             </div>
             <p className="text-xs text-gray-500 mt-2">Parcels that reached each status in this period, whenever they were booked.</p>
           </section>
@@ -265,7 +265,7 @@ export default function OverviewPage() {
               <Tile label="Delivery rate" value={<Rate value={data.delivery_rate} />} sub={`${w.delivered.toLocaleString()} delivered`} />
               <Tile label="Return rate" value={<Rate value={data.return_rate} />} sub={`${(w.returned + w.returning).toLocaleString()} returned or returning`} />
               <Tile label="Days to deliver" value={data.avg_days_to_deliver ?? '—'} sub="average, booking to delivery" />
-              <Tile label="Cash collected" value={rupees(w.cod_delivered)} sub="on delivered parcels" />
+              <Tile label="COD delivered" value={rupees(w.cod_delivered)} sub="cash on delivery of delivered parcels" />
             </div>
             <p className="text-xs text-gray-500 mt-2">
               Still on the way: {w.in_transit} in transit, {w.out_for_delivery} out for delivery, {w.attempted} attempted.

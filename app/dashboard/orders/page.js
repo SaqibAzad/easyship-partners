@@ -10,6 +10,7 @@ import Link from 'next/link';
 
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
+import TrustBadge, { useTrustScores } from '@/components/TrustBadge';
 
 export default function OrdersPage() {
   const { getToken } = useAuth();
@@ -48,6 +49,8 @@ export default function OrdersPage() {
 
     setLoading(false);
   };
+
+  const trust = useTrustScores(getToken, orders.map((o) => o.customer_phone));
 
   // Fetch on mount
   useEffect(() => {
@@ -153,14 +156,17 @@ export default function OrdersPage() {
                   <tr key={order.id} className="border-t border-gray-100 hover:bg-gray-50">
                     <td className="p-3">
                       <Link
-                        href={`/dashboard/track?id=${encodeURIComponent(order.tracking_id)}`}
+                        href={`/dashboard/parcels/${encodeURIComponent(order.tracking_id)}`}
                         className="font-mono text-blue-500 text-xs hover:underline"
-                        title="Track and see delivery proof"
+                        title="Full parcel details and delivery proof"
                       >
                         {order.tracking_id}
                       </Link>
                     </td>
-                    <td className="p-3 text-gray-700">{order.customer_name || '-'}</td>
+                    <td className="p-3 text-gray-700">
+                      <div>{order.customer_name || '-'}</div>
+                      <TrustBadge trust={trust[order.customer_phone]} />
+                    </td>
                     <td className="p-3 text-gray-700">{order.customer_city || '-'}</td>
                     <td className="p-3 font-semibold text-gray-900">
                       Rs {order.total_collection_amount?.toLocaleString() || '0'}

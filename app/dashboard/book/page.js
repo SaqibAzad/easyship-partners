@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { loadProfile, isProfileComplete } from '@/lib/profile';
 import { generateSampleCSV, parseCSV, CSV_COLUMNS } from '@/lib/csvParser';
+import TrustBadge, { useTrustScores } from '@/components/TrustBadge';
 
 const DELIVERY_CITIES = ['Islamabad', 'Rawalpindi'];
 
@@ -25,6 +26,15 @@ function SingleBooking({ profile, profileReady }) {
     const { name, value, type, checked } = e.target;
     setForm(prev => ({ ...prev, [name]: type === 'checkbox' ? checked : value }));
   };
+
+  // Customer's history across EasyShip, checked once the number looks complete.
+  const [checkPhone, setCheckPhone] = useState('');
+  useEffect(() => {
+    const digits = form.customerPhone.replace(/\D/g, '');
+    const t = setTimeout(() => setCheckPhone(digits.length >= 10 ? form.customerPhone : ''), 500);
+    return () => clearTimeout(t);
+  }, [form.customerPhone]);
+  const phoneTrust = useTrustScores(getToken, checkPhone ? [checkPhone] : [])[checkPhone];
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -65,7 +75,10 @@ function SingleBooking({ profile, profileReady }) {
       <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-4">
         <div className="grid grid-cols-2 gap-4">
           <Field label="Customer Name" required><input className={IC} type="text" name="customerName" value={form.customerName} onChange={handleChange} placeholder="Full name" required /></Field>
-          <Field label="Phone" required><input className={IC} type="tel" name="customerPhone" value={form.customerPhone} onChange={handleChange} placeholder="+923001234567" required /></Field>
+          <Field label="Phone" required>
+            <input className={IC} type="tel" name="customerPhone" value={form.customerPhone} onChange={handleChange} placeholder="+923001234567" required />
+            {phoneTrust && <div className="mt-2"><TrustBadge trust={phoneTrust} full /></div>}
+          </Field>
         </div>
         <Field label="City" required>
           <select className={IC} name="customerCity" value={form.customerCity} onChange={handleChange} required>
@@ -158,6 +171,8 @@ function BulkUpload({ profile, profileReady }) {
   };
 
   const validRows = rows?.filter(r => r._errors.length === 0) || [];
+  const trust = useTrustScores(getToken, stage === 'preview' ? (rows || []).map(r => r.customer_phone) : []);
+  const riskyCount = validRows.filter(r => ['risky', 'caution'].includes(trust[r.customer_phone]?.label)).length;
   const errorRows = rows?.filter(r => r._errors.length > 0) || [];
 
   const handleConfirm = async () => {
@@ -255,6 +270,11 @@ function BulkUpload({ profile, profileReady }) {
             {errorRows.length} have errors (will be skipped)
           </div>
         )}
+        {riskyCount > 0 && (
+          <div className="flex items-center gap-2 px-4 py-2 bg-amber-50 border border-amber-200 rounded-xl text-sm font-medium text-amber-800">
+            {riskyCount} customer{riskyCount > 1 ? 's have' : ' has'} refused parcels before
+          </div>
+        )}
         <button onClick={reset} className="ml-auto text-sm text-gray-400 hover:text-gray-600">Upload different file</button>
       </div>
 
@@ -281,7 +301,10 @@ function BulkUpload({ profile, profileReady }) {
                 <tr key={row._rowNum} className={row._errors.length ? 'bg-red-50/60' : 'hover:bg-gray-50'}>
                   <td className="px-3 py-2 text-gray-400">{row._rowNum}</td>
                   <td className={`px-3 py-2 font-medium ${!row.customer_name ? 'text-red-500' : 'text-gray-900'}`}>{row.customer_name || '—'}</td>
-                  <td className={`px-3 py-2 ${!row.customer_phone ? 'text-red-500' : 'text-gray-700'}`}>{row.customer_phone || '—'}</td>
+                  <td className={`px-3 py-2 ${!row.customer_phone ? 'text-red-500' : 'text-gray-700'}`}>
+                    <div>{row.customer_phone || '—'}</div>
+                    <TrustBadge trust={trust[row.customer_phone]} />
+                  </td>
                   <td className={`px-3 py-2 ${!row.city ? 'text-red-500' : 'text-gray-700'}`}>{row.city || '—'}</td>
                   <td className="px-3 py-2 text-gray-700 max-w-[180px] truncate">{row.delivery_address || <span className="text-red-500">—</span>}</td>
                   <td className={`px-3 py-2 ${!row.amount ? 'text-red-500' : 'text-gray-700'}`}>{row.amount ? `Rs. ${row.amount}` : '—'}</td>

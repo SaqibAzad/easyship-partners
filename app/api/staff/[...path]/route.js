@@ -6,6 +6,9 @@ import { NextResponse } from 'next/server';
 const ALLOWED = [
   ['GET', /^rider\/me$/],
   ['GET', /^accounts\/overview$/],
+  ['GET', /^accounts\/deposits$/],
+  ['GET', /^accounts\/deposits\/\d+$/],
+  ['POST', /^accounts\/deposits\/\d+\/(approve|reject)$/],
   ['GET', /^admin\/staff$/],
   ['GET', /^admin\/warehouses$/],
   ['POST', /^admin\/staff$/],

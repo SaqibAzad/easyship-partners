@@ -1,11 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { onStaffChange, staffApi, staffSignOut } from '@/lib/staffAuth';
 
 // EasyShip Accounts: every hub at a glance, sign-ups waiting for approval,
-// and the whole team. Bank deposits from hub admins come here later.
+// money hub admins send to EasyShip (approve or turn down), and the team.
 
 const rs = (n) => `Rs ${Math.round(Number(n) || 0).toLocaleString('en-PK')}`;
 const ROLE = { rider: 'Rider', admin: 'Hub admin', accounts: 'Accounts' };
@@ -41,6 +41,150 @@ function Badge({ children, tone = 'slate' }) {
 
 const input =
   'w-full px-3 py-2 bg-slate-800 border border-slate-700 text-white placeholder-slate-500 rounded-lg focus:outline-none focus:border-emerald-500';
+
+const when = (t) =>
+  t ? new Date(t).toLocaleString('en-PK', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—';
+const DEPOSIT = {
+  submitted: ['Waiting', 'amber'],
+  approved: ['Approved', 'emerald'],
+  rejected: ['Not received', 'red'],
+  cancelled: ['Cancelled by admin', 'slate'],
+};
+
+// Money a hub admin sent to EasyShip: everything they received from riders,
+// cash and online. Approve once it is in EasyShip's account.
+function Deposits({ deposits, onDone, onError }) {
+  const [open, setOpen] = useState(null);
+  const [detail, setDetail] = useState({});
+  const [busy, setBusy] = useState(null);
+  const waiting = deposits.filter((d) => d.status === 'submitted');
+  const decided = deposits.filter((d) => d.status !== 'submitted').slice(0, 15);
+
+  const toggle = async (d) => {
+    if (open === d.id) return setOpen(null);
+    setOpen(d.id);
+    if (!detail[d.id]) {
+      try {
+        const full = await staffApi(`accounts/deposits/${d.id}`);
+        setDetail((x) => ({ ...x, [d.id]: full }));
+      } catch (e) {
+        onError(e.message);
+      }
+    }
+  };
+
+  const decide = async (d, action) => {
+    let body = {};
+    if (action === 'approve') {
+      if (!window.confirm(`Approve ${rs(d.amount)} from ${d.admin_name}?\n\nOnly approve once the full amount is in EasyShip's account.`)) return;
+    } else {
+      const reason = window.prompt(`What is wrong with ${rs(d.amount)} from ${d.admin_name}? They see this in the app, and the money goes back to them to send again.`);
+      if (!reason || reason.trim().length < 3) return;
+      body = { reason: reason.trim() };
+    }
+    setBusy(d.id);
+    try {
+      await staffApi(`accounts/deposits/${d.id}/${action}`, { method: 'POST', body });
+      onDone(action === 'approve' ? `${rs(d.amount)} from ${d.admin_name} approved.` : `${rs(d.amount)} from ${d.admin_name} sent back.`);
+    } catch (e) {
+      onError(e.message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const Handovers = ({ d }) => {
+    const full = detail[d.id];
+    if (!full) return <p className="text-slate-500 text-sm">Loading…</p>;
+    return (
+      <table className="w-full text-xs">
+        <thead className="text-slate-500 text-left">
+          <tr><th className="py-1 pr-3">Rider</th><th className="py-1 pr-3">Orders</th><th className="py-1 pr-3">Received</th><th className="py-1 pr-3 text-right">Cash</th><th className="py-1 pr-3 text-right">Online</th><th className="py-1 text-right">Total</th></tr>
+        </thead>
+        <tbody>
+          {full.handovers.map((h) => (
+            <tr key={h.id} className="border-t border-slate-800">
+              <td className="py-1.5 pr-3 text-slate-200">{h.rider_name}</td>
+              <td className="py-1.5 pr-3 tabular-nums">{h.parcel_count}</td>
+              <td className="py-1.5 pr-3 text-slate-400">{when(h.received_at)}</td>
+              <td className="py-1.5 pr-3 text-right tabular-nums">{rs(h.amount - h.online_amount)}</td>
+              <td className="py-1.5 pr-3 text-right tabular-nums">{rs(h.online_amount)}</td>
+              <td className="py-1.5 text-right tabular-nums text-white font-semibold">{rs(h.amount)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
+  };
+
+  return (
+    <section>
+      <div className="flex items-baseline justify-between gap-3 mb-3">
+        <h2 className="text-white font-bold text-lg">Money sent by hub admins</h2>
+        {waiting.length > 0 && <p className="text-amber-300 text-sm tabular-nums">{waiting.length} waiting · {rs(waiting.reduce((a, d) => a + d.amount, 0))}</p>}
+      </div>
+      {waiting.length === 0 ? (
+        <p className="text-slate-500 text-sm">Nothing waiting. When a hub admin sends the money they received from riders, it shows here for you to approve.</p>
+      ) : (
+        <div className="overflow-x-auto bg-slate-900 border border-amber-700/40 rounded-2xl">
+          <table className="w-full text-sm">
+            <thead className="text-slate-400 text-left">
+              <tr>
+                <th className="px-4 py-3">Hub admin</th><th className="px-4 py-3 text-right">Amount</th><th className="px-4 py-3">Slip / note</th>
+                <th className="px-4 py-3">Sent</th><th className="px-4 py-3 text-right">Decision</th>
+              </tr>
+            </thead>
+            <tbody>
+              {waiting.map((d) => (
+                <Fragment key={d.id}>
+                  <tr className="border-t border-slate-800 align-top">
+                    <td className="px-4 py-3"><p className="text-white font-semibold">{d.admin_name}</p><p className="text-slate-500 text-xs">{d.hub || 'No hub'}</p></td>
+                    <td className="px-4 py-3 text-right">
+                      <p className="text-white font-bold tabular-nums text-base">{rs(d.amount)}</p>
+                      <button onClick={() => toggle(d)} className="text-emerald-400 hover:underline text-xs">
+                        {d.handover_count} handover{d.handover_count === 1 ? '' : 's'} {open === d.id ? '▴' : '▾'}
+                      </button>
+                    </td>
+                    <td className="px-4 py-3 text-slate-300">{d.reference || '—'}{d.note && <p className="text-slate-500 text-xs">{d.note}</p>}</td>
+                    <td className="px-4 py-3 text-slate-400">{when(d.submitted_at)}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex gap-2 justify-end">
+                        <button disabled={busy === d.id} onClick={() => decide(d, 'reject')} className="px-3 py-1.5 rounded-lg text-red-300 hover:bg-red-500/10 disabled:opacity-50">Not received</button>
+                        <button disabled={busy === d.id} onClick={() => decide(d, 'approve')} className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold disabled:opacity-50">Approve</button>
+                      </div>
+                    </td>
+                  </tr>
+                  {open === d.id && (
+                    <tr className="bg-slate-950/40"><td colSpan={5} className="px-4 py-3"><Handovers d={d} /></td></tr>
+                  )}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {decided.length > 0 && (
+        <details className="mt-3">
+          <summary className="text-slate-400 text-sm cursor-pointer hover:text-slate-200">Recent decisions</summary>
+          <div className="overflow-x-auto bg-slate-900 border border-slate-800 rounded-2xl mt-2">
+            <table className="w-full text-sm">
+              <tbody>
+                {decided.map((d) => (
+                  <tr key={d.id} className="border-t border-slate-800 first:border-0">
+                    <td className="px-4 py-2"><span className="text-white">{d.admin_name}</span> <span className="text-slate-500 text-xs">{d.hub}</span></td>
+                    <td className="px-4 py-2 text-right tabular-nums text-white">{rs(d.amount)}</td>
+                    <td className="px-4 py-2"><Badge tone={DEPOSIT[d.status][1]}>{DEPOSIT[d.status][0]}</Badge></td>
+                    <td className="px-4 py-2 text-slate-400 text-xs">{when(d.reviewed_at)}{d.reviewed_by ? ` · ${d.reviewed_by}` : ''}{d.review_note ? ` · ${d.review_note}` : ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+    </section>
+  );
+}
 
 function AddPerson({ hubs, onDone, onCancel }) {
   const [f, setF] = useState({ name: '', email: '', phone: '', role: 'admin', warehouse_id: '', password: '' });
@@ -117,6 +261,7 @@ export default function StaffDashboard() {
   const [me, setMe] = useState(null);
   const [hubs, setHubs] = useState([]);
   const [staff, setStaff] = useState([]);
+  const [deposits, setDeposits] = useState([]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
@@ -127,9 +272,12 @@ export default function StaffDashboard() {
 
   const load = useCallback(async () => {
     try {
-      const [o, s] = await Promise.all([staffApi('accounts/overview'), staffApi('admin/staff')]);
+      const [o, s, d] = await Promise.all([
+        staffApi('accounts/overview'), staffApi('admin/staff'), staffApi('accounts/deposits?status=all'),
+      ]);
       setHubs(o);
       setStaff(s);
+      setDeposits(d);
       setError('');
     } catch (e) {
       setError(e.message);
@@ -159,12 +307,13 @@ export default function StaffDashboard() {
   }, [router, load]);
 
   const totals = useMemo(() => {
-    const t = { riders: 0, withRiders: 0, awaiting: 0, withAdmins: 0, pending: 0 };
+    const t = { riders: 0, withRiders: 0, awaiting: 0, withAdmins: 0, sent: 0, pending: 0 };
     for (const h of hubs) {
       t.riders += h.riders;
       t.withRiders += h.cash.with_riders;
       t.awaiting += h.cash.awaiting_handover;
       t.withAdmins += h.cash.received_by_admins;
+      t.sent += h.cash.submitted_to_accounts || 0;
     }
     t.pending = staff.filter((p) => p.status === 'pending' && p.active).length;
     return t;
@@ -241,13 +390,20 @@ export default function StaffDashboard() {
         {error && <div className="bg-red-500/10 border border-red-500/30 text-red-300 px-4 py-3 rounded-xl text-sm">{error}</div>}
         {notice && <div className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 px-4 py-3 rounded-xl text-sm">{notice}</div>}
 
-        <section className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+        <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
           <Stat label="Waiting for approval" value={totals.pending} tone={totals.pending ? 'amber' : 'slate'} />
           <Stat label="Active riders" value={totals.riders} />
           <Stat label="Cash with riders" value={rs(totals.withRiders)} tone="sky" hint="Delivered, not handed over" />
           <Stat label="Handed over, not received" value={rs(totals.awaiting)} tone="violet" hint="Waiting for the admin's scan" />
-          <Stat label="Received by hub admins" value={rs(totals.withAdmins)} tone="emerald" hint="Bank deposits come later" />
+          <Stat label="With hub admins" value={rs(totals.withAdmins)} tone="emerald" hint="Received, not sent to EasyShip" />
+          <Stat label="Sent, waiting for you" value={rs(totals.sent)} tone={totals.sent ? 'amber' : 'slate'} hint="Approve below once it arrives" />
         </section>
+
+        <Deposits
+          deposits={deposits}
+          onDone={(msg) => { setNotice(msg); setError(''); load(); }}
+          onError={setError}
+        />
 
         <section>
           <h2 className="text-white font-bold text-lg mb-3">Waiting for approval</h2>
@@ -315,6 +471,8 @@ export default function StaffDashboard() {
                   <div><p className="text-slate-500 text-xs">With riders</p><p className="text-sky-400 font-semibold tabular-nums">{rs(h.cash.with_riders)}</p></div>
                   <div><p className="text-slate-500 text-xs">Not yet received</p><p className="text-violet-400 font-semibold tabular-nums">{rs(h.cash.awaiting_handover)}</p></div>
                   <div><p className="text-slate-500 text-xs">With admins</p><p className="text-emerald-400 font-semibold tabular-nums">{rs(h.cash.received_by_admins)}</p></div>
+                  <div><p className="text-slate-500 text-xs">Sent to you</p><p className="text-amber-400 font-semibold tabular-nums">{rs(h.cash.submitted_to_accounts)}</p></div>
+                  <div><p className="text-slate-500 text-xs">With EasyShip</p><p className="text-white font-semibold tabular-nums">{rs(h.cash.deposited)}</p></div>
                 </div>
               </div>
             ))}

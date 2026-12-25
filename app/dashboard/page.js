@@ -4,7 +4,7 @@
 // OVERVIEW (/dashboard)
 // ============================================
 // Where the parcels booked in the period are now, delivery and return rates,
-// cities, daily trend and why deliveries fail. Refreshes every minute.
+// cities, parcels by booking day and why deliveries fail. Refreshes every minute.
 // ============================================
 
 import { useCallback, useEffect, useState } from 'react';
@@ -90,7 +90,6 @@ function DateFilter({ preset, start, end, onChange }) {
 
 // Outcome colours (validated as a set; yellow is below 3:1, so the chart has
 // a legend, tooltips and a table view).
-const C = { delivered: '#008a17', attempted: '#f2a600', returned: '#ec4647', booked: '#257de0' };
 
 function Tile({ label, value, sub, accent }) {
   return (
@@ -109,21 +108,26 @@ function shortDay(iso) {
   return new Date(`${iso}T00:00:00`).toLocaleDateString('en-PK', { day: 'numeric', month: 'short' });
 }
 
-// Stacked bars per day: delivered, attempted, returned. Hover shows the day.
+// One bar per booking day: the parcels booked that day, stacked by where they
+// are now (same colours as the split above). Finished outcomes sit on the
+// baseline so days compare easily; this order was validated as an adjacent set.
+const STACK = ['delivered', 'returned', 'cancelled', 'attempted', 'out_for_delivery', 'in_transit'];
+
 function OutcomeChart({ trend }) {
   const [hover, setHover] = useState(null);
   const W = 720, H = 220, L = 36, B = 24, T = 8;
-  const max = Math.max(4, ...trend.map((d) => d.delivered + d.attempted + d.returned));
+  const max = Math.max(4, ...trend.map((d) => d.booked));
   const step = (W - L) / Math.max(trend.length, 1);
   const bw = Math.max(1, Math.min(28, step - (step > 6 ? 4 : 1)));
   const y = (v) => T + (H - T - B) * (1 - v / max);
   const ticks = [0, Math.round(max / 2), max];
   const every = Math.ceil(trend.length / 8);
+  const seg = (k) => SPLIT.find((s) => s.key === k);
 
   return (
     <div className="relative">
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" role="img"
-        aria-label="Parcels delivered, attempted and returned per day">
+        aria-label="Parcels booked each day, split by where they are now">
         {ticks.map((t) => (
           <g key={t}>
             <line x1={L} x2={W} y1={y(t)} y2={y(t)} stroke="#e5e7eb" strokeWidth="1" />
@@ -133,15 +137,16 @@ function OutcomeChart({ trend }) {
         {trend.map((d, i) => {
           const x = L + i * step + (step - bw) / 2;
           let base = 0;
-          const segs = ['delivered', 'attempted', 'returned'].map((k) => {
-            const v = d[k];
+          const segs = STACK.map((k) => {
+            const v = d[k] || 0;
             const top = base + v;
-            const seg = v > 0 ? (
+            const r = v > 0 ? (
               <rect key={k} x={x} width={bw} y={y(top) + (base > 0 ? 1 : 0)}
-                height={Math.max(0, y(base) - y(top) - (base > 0 ? 2 : 0))} rx="2" fill={C[k]} />
+                height={Math.max(0, y(base) - y(top) - (base > 0 ? 2 : 0))} rx="2" fill={seg(k).color}
+                opacity={hover != null && hover !== i ? 0.55 : 1} />
             ) : null;
             base = top;
-            return seg;
+            return r;
           });
           return (
             <g key={d.day}>
@@ -157,19 +162,21 @@ function OutcomeChart({ trend }) {
       </svg>
       {hover != null && trend[hover] && (
         <div className="absolute top-0 pointer-events-none bg-slate-900 text-white text-xs rounded-lg px-3 py-2 shadow-lg"
-          style={{ left: `${Math.min(80, (100 * (hover + 0.5)) / trend.length)}%` }}>
-          <p className="font-semibold mb-1">{shortDay(trend[hover].day)}</p>
-          <p>Booked: {trend[hover].booked}</p>
-          <p>Delivered: {trend[hover].delivered}</p>
-          <p>Attempted: {trend[hover].attempted}</p>
-          <p>Returned: {trend[hover].returned}</p>
+          style={{ left: `${Math.min(78, (100 * (hover + 0.5)) / trend.length)}%` }}>
+          <p className="font-semibold mb-1">Booked {shortDay(trend[hover].day)}: {trend[hover].booked}</p>
+          {[...STACK].reverse().filter((k) => trend[hover][k] > 0).map((k) => (
+            <p key={k} className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-sm" style={{ background: seg(k).color }} aria-hidden="true" />
+              {seg(k).label}: {trend[hover][k]}
+            </p>
+          ))}
         </div>
       )}
       <div className="flex flex-wrap gap-4 mt-2 text-xs text-gray-600">
-        {['delivered', 'attempted', 'returned'].map((k) => (
-          <span key={k} className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-sm" style={{ background: C[k] }} aria-hidden="true" />
-            {k[0].toUpperCase() + k.slice(1)}
+        {SPLIT.map((s) => (
+          <span key={s.key} className="inline-flex items-center gap-1.5">
+            <span className="w-3 h-3 rounded-sm" style={{ background: s.color }} aria-hidden="true" />
+            {s.label}
           </span>
         ))}
       </div>
@@ -317,7 +324,10 @@ export default function OverviewPage() {
 
           <section className="bg-white rounded-2xl border border-gray-200 p-5">
             <div className="flex items-center justify-between mb-3">
-              <h2 className="font-semibold text-gray-900">Day by day</h2>
+              <div>
+                <h2 className="font-semibold text-gray-900">Day by day</h2>
+                <p className="text-xs text-gray-500">Parcels booked each day, and where they are now</p>
+              </div>
               <button onClick={() => setShowTable((s) => !s)} className="text-sm text-blue-600 font-medium hover:underline">
                 {showTable ? 'Show chart' : 'Show as table'}
               </button>
@@ -326,13 +336,13 @@ export default function OverviewPage() {
               <div className="overflow-x-auto max-h-80">
                 <table className="w-full text-sm">
                   <thead className="bg-gray-50 sticky top-0">
-                    <tr>{['Day', 'Booked', 'Delivered', 'Attempted', 'Returned'].map((h) => <th key={h} className="text-left p-2 font-semibold text-gray-700">{h}</th>)}</tr>
+                    <tr>{['Booked on', 'Booked', ...SPLIT.map((x) => x.label)].map((h) => <th key={h} className="text-left p-2 font-semibold text-gray-700">{h}</th>)}</tr>
                   </thead>
                   <tbody>
                     {[...data.trend].reverse().map((d) => (
                       <tr key={d.day} className="border-t border-gray-100 tabular-nums">
-                        <td className="p-2">{shortDay(d.day)}</td><td className="p-2">{d.booked}</td>
-                        <td className="p-2">{d.delivered}</td><td className="p-2">{d.attempted}</td><td className="p-2">{d.returned}</td>
+                        <td className="p-2">{shortDay(d.day)}</td><td className="p-2 font-semibold">{d.booked}</td>
+                        {SPLIT.map((x) => <td key={x.key} className="p-2">{d[x.key] ?? 0}</td>)}
                       </tr>
                     ))}
                   </tbody>

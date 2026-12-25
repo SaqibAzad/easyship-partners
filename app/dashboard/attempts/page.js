@@ -3,8 +3,9 @@
 // ============================================
 // FAILED ATTEMPTS (/dashboard/attempts)
 // ============================================
-// Parcels the rider could not deliver, with what the rider actually did
-// (calls, talk time, location) and a way to tell EasyShip what to do next.
+// Parcels the rider could not deliver. Each card: the parcel and customer,
+// what happened (reason, rider, call and location proof), and the client's
+// answer. Filter by reason, search, sort.
 // ============================================
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -67,69 +68,123 @@ function matches(a, words) {
   });
 }
 
+const ICON = {
+  phone: 'M3 5a2 2 0 012-2h2.3a1 1 0 01.95.68l1.1 3.3a1 1 0 01-.5 1.2l-1.6.8a11 11 0 005.3 5.3l.8-1.6a1 1 0 011.2-.5l3.3 1.1a1 1 0 01.68.95V19a2 2 0 01-2 2h-1C9.7 21 3 14.3 3 6V5z',
+  pin: 'M12 21s-7-6.2-7-11a7 7 0 1114 0c0 4.8-7 11-7 11zm0-8.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z',
+  mic: 'M12 15a3 3 0 003-3V6a3 3 0 10-6 0v6a3 3 0 003 3zm6-3a6 6 0 01-12 0m6 6v3',
+  info: 'M12 8h.01M11 12h1v4h1m-1 5a9 9 0 110-18 9 9 0 010 18z',
+};
+
+function badgeIcon(text) {
+  const t = text.toLowerCase();
+  if (t.includes('recorded') && t.includes('call')) return ICON.mic;
+  if (t.includes('location') || t.includes('gps')) return ICON.pin;
+  if (t.includes('call') || t.includes('answer') || t.includes('spoke')) return ICON.phone;
+  return ICON.info;
+}
+
+function Proof({ a }) {
+  const last = a.last_attempt;
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {a.badges.map((b) => {
+        const text = b.text === 'Spoke to customer' && a.calls.talk_seconds ? `Spoke to customer · ${talk(a.calls.talk_seconds)}` : b.text;
+        const cls = `inline-flex items-center gap-1 text-xs font-medium border px-2 py-1 rounded-lg ${BADGE[b.tone] || BADGE.neutral}`;
+        const inner = (
+          <>
+            <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d={badgeIcon(b.text)} />
+            </svg>
+            {text}
+          </>
+        );
+        return b.text === 'Location recorded' && last?.location ? (
+          <a key={b.text} href={last.location.maps_url} target="_blank" rel="noreferrer" className={`${cls} hover:underline`}
+            title="Open where the rider was in Google Maps">
+            {inner} · map
+          </a>
+        ) : (
+          <span key={b.text} className={cls}>{inner}</span>
+        );
+      })}
+    </div>
+  );
+}
+
 function AttemptCard({ a, getToken, onSaved }) {
   const [open, setOpen] = useState(false);
   const last = a.last_attempt;
+  const fullAddress = [a.address, a.city].filter(Boolean).join(', ');
   return (
-    <article className="bg-white rounded-2xl border border-gray-200 p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <article className="bg-white rounded-2xl border border-gray-200">
+      <div className="grid gap-4 p-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)_auto] lg:items-start">
+        {/* The parcel and customer */}
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <Link href={`/dashboard/parcels/${encodeURIComponent(a.tracking_id)}`} className="font-mono text-sm font-semibold text-blue-600 hover:underline">
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <Link href={`/dashboard/parcels/${encodeURIComponent(a.tracking_id)}`}
+              className="font-mono text-sm font-semibold text-blue-600 hover:underline" title="Full parcel page with delivery proof">
               {a.tracking_id}
             </Link>
-            {a.order_ref && <span className="text-xs text-gray-500">Order {a.order_ref}</span>}
-            {a.booked_at && <span className="text-xs text-gray-500">· Booked {formatWhen(a.booked_at)}</span>}
-            <span className="text-xs font-semibold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-lg">
-              {a.attempts > 1 ? `${a.attempts} attempts` : '1 attempt'}
-            </span>
+            {a.order_ref && <span className="text-xs text-gray-500">#{a.order_ref}</span>}
           </div>
-          <p className="mt-1 text-sm text-gray-900 font-medium">
-            {a.customer_name || 'Customer'} · {a.customer_phone}
-          </p>
-          <p className="text-sm text-gray-500 truncate">{[a.address, a.city].filter(Boolean).join(', ')}</p>
+          <p className="mt-1.5 font-semibold text-gray-900 truncate">{a.customer_name || 'Customer'}</p>
+          <p className="text-sm text-gray-600 tabular-nums">{a.customer_phone}</p>
+          <p className="text-sm text-gray-500 truncate" title={fullAddress}>{a.city ? `${a.city} · ` : ''}{a.address}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <span className="text-sm font-bold text-gray-900 tabular-nums">{a.cod ? rupees(a.cod) : 'Prepaid'}</span>
+            <TrustBadge trust={a.trust} />
+          </div>
         </div>
-        <div className="text-right">
-          <p className="text-lg font-bold text-gray-900 tabular-nums">{a.cod ? rupees(a.cod) : 'Prepaid'}</p>
-          <TrustBadge trust={a.trust} />
+
+        {/* What happened */}
+        <div className="min-w-0 lg:border-l lg:border-gray-100 lg:pl-4">
+          {last ? (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-gray-900">{last.reason}</span>
+                <span className="text-[11px] font-semibold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded-md">
+                  {a.attempts > 1 ? `${a.attempts} attempts` : '1st attempt'}
+                </span>
+              </div>
+              <p className="text-xs text-gray-500 mt-0.5">
+                {formatWhen(last.at)}{last.rider_name ? ` · ${last.rider_name}` : ''}
+                {a.booked_at ? ` · booked ${formatWhen(a.booked_at)}` : ''}
+              </p>
+              <div className="mt-2.5"><Proof a={a} /></div>
+            </>
+          ) : (
+            <p className="text-sm text-gray-500">No attempt details.</p>
+          )}
+        </div>
+
+        {/* Your answer */}
+        <div className="lg:w-56 lg:border-l lg:border-gray-100 lg:pl-4">
+          {a.instruction ? (
+            <div className="rounded-xl bg-blue-50 border border-blue-100 px-3 py-2">
+              <p className="text-[11px] font-semibold text-blue-700 uppercase tracking-wide">You asked</p>
+              <p className="text-sm font-semibold text-blue-900">{a.instruction.label}</p>
+              {a.instruction.note && <p className="text-xs text-blue-800 mt-0.5">“{a.instruction.note}”</p>}
+              <div className="flex items-center justify-between mt-1">
+                <span className="text-[11px] text-blue-700">{formatWhen(a.instruction.created_at)}</span>
+                {!open && <button onClick={() => setOpen(true)} className="text-xs font-semibold text-blue-700 hover:underline">Change</button>}
+              </div>
+            </div>
+          ) : (
+            !open && (
+              <button onClick={() => setOpen(true)}
+                className="w-full px-4 py-2.5 bg-blue-600 text-white text-sm font-semibold rounded-xl hover:bg-blue-700">
+                Tell EasyShip what to do
+              </button>
+            )
+          )}
+          <Link href={`/dashboard/parcels/${encodeURIComponent(a.tracking_id)}`}
+            className="block mt-2 text-xs text-center text-gray-500 hover:text-blue-600 hover:underline">
+            Full proof and history →
+          </Link>
         </div>
       </div>
-
-      {last && (
-        <div className="mt-4 rounded-xl bg-gray-50 border border-gray-100 p-4">
-          <p className="text-sm">
-            <span className="font-semibold text-gray-900">{last.reason}</span>
-            <span className="text-gray-500"> · {formatWhen(last.at)}{last.rider_name ? ` · ${last.rider_name}` : ''}</span>
-          </p>
-          <div className="mt-3 grid grid-cols-3 gap-3 text-center">
-            <div><p className="text-lg font-bold tabular-nums">{a.calls.placed}</p><p className="text-xs text-gray-500">Calls made</p></div>
-            <div><p className="text-lg font-bold tabular-nums">{a.calls.answered}</p><p className="text-xs text-gray-500">Answered</p></div>
-            <div><p className="text-lg font-bold tabular-nums">{talk(a.calls.talk_seconds)}</p><p className="text-xs text-gray-500">Talk time</p></div>
-          </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {a.badges.map((b) => (
-              <span key={b.text} className={`text-xs font-medium border px-2 py-1 rounded-lg ${BADGE[b.tone] || BADGE.neutral}`}>{b.text}</span>
-            ))}
-            {last.location && (
-              <a href={last.location.maps_url} target="_blank" rel="noreferrer" className="text-xs font-medium text-blue-600 px-2 py-1 hover:underline">
-                Where the rider was →
-              </a>
-            )}
-          </div>
-        </div>
-      )}
-
-      <div className="mt-4">
-        {a.instruction && !open ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3">
-            <p className="text-sm text-blue-900">
-              <strong>Sent:</strong> {a.instruction.label}
-              {a.instruction.note ? ` · “${a.instruction.note}”` : ''}
-              <span className="text-blue-700"> · {formatWhen(a.instruction.created_at)}</span>
-            </p>
-            <button onClick={() => setOpen(true)} className="text-sm font-medium text-blue-700 hover:underline">Change</button>
-          </div>
-        ) : open ? (
+      {open && (
+        <div className="border-t border-gray-100 p-4 bg-gray-50/60 rounded-b-2xl">
           <InstructionForm
             trackingId={a.tracking_id}
             getToken={getToken}
@@ -137,12 +192,8 @@ function AttemptCard({ a, getToken, onSaved }) {
             onCancel={() => setOpen(false)}
             onDone={(saved) => { setOpen(false); onSaved(a.tracking_id, saved); }}
           />
-        ) : (
-          <button onClick={() => setOpen(true)} className="w-full sm:w-auto px-5 py-2.5 bg-blue-600 text-white text-sm font-semibold rounded-xl hover:bg-blue-700">
-            Tell EasyShip what to do
-          </button>
-        )}
-      </div>
+        </div>
+      )}
     </article>
   );
 }
@@ -154,6 +205,7 @@ export default function AttemptsPage() {
   const [filter, setFilter] = useState('todo');
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('attempt_desc');
+  const [reason, setReason] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -170,10 +222,20 @@ export default function AttemptsPage() {
 
   const todo = (rows || []).filter((r) => !r.instruction);
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = useMemo(
-    () => sortRows((filter === 'todo' ? todo : rows || []).filter((r) => matches(r, words)), sort),
+  const base = filter === 'todo' ? todo : rows || [];
+  const reasons = useMemo(() => {
+    const c = {};
+    for (const r of base) {
+      const k = r.last_attempt?.reason || 'No reason given';
+      c[k] = (c[k] || 0) + 1;
+    }
+    return Object.entries(c).sort((x, y) => y[1] - x[1]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rows, filter, query, sort],
+  }, [rows, filter]);
+  const shown = useMemo(
+    () => sortRows(base.filter((r) => (!reason || (r.last_attempt?.reason || 'No reason given') === reason) && matches(r, words)), sort),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rows, filter, query, sort, reason],
   );
 
   return (
@@ -211,6 +273,17 @@ export default function AttemptsPage() {
           </select>
         </label>
       </div>
+      {reasons.length > 1 && (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Reason">
+          {[['', 'All reasons', base.length], ...reasons.map(([k, n]) => [k, k, n])].map(([k, label, n]) => (
+            <button key={k || 'all'} onClick={() => setReason(k)} aria-pressed={reason === k}
+              className={`px-3 py-1.5 text-sm rounded-full border transition-colors ${reason === k
+                ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-gray-200 text-gray-700 hover:border-gray-400'}`}>
+              {label} <span className={`tabular-nums ${reason === k ? 'text-white/70' : 'text-gray-400'}`}>{n}</span>
+            </button>
+          ))}
+        </div>
+      )}
       {rows && query && (
         <p className="text-sm text-gray-500" aria-live="polite">
           {shown.length} match{shown.length === 1 ? '' : 'es'} for “{query}”
@@ -222,10 +295,12 @@ export default function AttemptsPage() {
       {!rows && !error && [...Array(3)].map((_, i) => <div key={i} className="h-48 bg-white border border-gray-200 rounded-2xl animate-pulse" />)}
       {rows && shown.length === 0 && (
         <div className="bg-white rounded-2xl border border-gray-200 p-10 text-center text-gray-500">
-          {query ? 'Nothing matches your search.' : filter === 'todo' && rows.length ? 'You have answered every failed attempt.' : 'No failed attempts right now.'}
+          {query || reason ? 'Nothing matches.' : filter === 'todo' && rows.length ? 'You have answered every failed attempt.' : 'No failed attempts right now.'}
         </div>
       )}
-      {shown.map((a) => <AttemptCard key={a.tracking_id} a={a} getToken={getToken} onSaved={onSaved} />)}
+      <div className="space-y-3">
+        {shown.map((a) => <AttemptCard key={a.tracking_id} a={a} getToken={getToken} onSaved={onSaved} />)}
+      </div>
     </div>
   );
 }

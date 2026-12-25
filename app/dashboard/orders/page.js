@@ -1,101 +1,147 @@
 'use client';
 
-import Link from 'next/link';
-
 // ============================================
 // ORDERS PAGE
 // ============================================
-// Displays list of all orders with pagination
+// Every parcel the partner booked, newest first. Search any detail, filter by
+// the actual status, the latest attempt's reason, or parcels that have
+// delivery proof (rider location, calls, recordings), which opens inline.
 // ============================================
 
-import { useState, useEffect } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import TrustBadge, { useTrustScores } from '@/components/TrustBadge';
+import DeliveryProof from '@/components/DeliveryProof';
+import { clientApi, rupees, formatWhen } from '@/lib/clientApi';
+
+const PAGE_SIZE = 20;
+
+const formatDate = (dateStr) =>
+  dateStr ? new Date(dateStr).toLocaleDateString('en-PK', { day: 'numeric', month: 'short', year: 'numeric' }) : '-';
+
+// Badge colour by what the status means (same groups as the Overview).
+function statusClass(status) {
+  const s = (status || '').trim().toLowerCase();
+  if (['delivered', 'settled', 'confirming delivery'].includes(s)) return 'bg-green-100 text-green-800';
+  if (['returned', 'returned to supplier', 'out for return', 'cancelled', 'canceled'].includes(s)) return 'bg-red-100 text-red-800';
+  if (s === 'attempted') return 'bg-amber-100 text-amber-800';
+  if (s === 'out for delivery') return 'bg-blue-100 text-blue-800';
+  return 'bg-slate-100 text-slate-700';
+}
+
+const icon = {
+  pin: 'M12 21s-7-6.2-7-11a7 7 0 1114 0c0 4.8-7 11-7 11zm0-8.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z',
+  phone: 'M3 5a2 2 0 012-2h2.3a1 1 0 01.95.68l1.1 3.3a1 1 0 01-.5 1.2l-1.6.8a11 11 0 005.3 5.3l.8-1.6a1 1 0 011.2-.5l3.3 1.1a1 1 0 01.68.95V19a2 2 0 01-2 2h-1C9.7 21 3 14.3 3 6V5z',
+  mic: 'M12 15a3 3 0 003-3V6a3 3 0 10-6 0v6a3 3 0 003 3zm6-3a6 6 0 01-12 0m6 6v3',
+};
+
+function Icon({ d, className = 'w-3.5 h-3.5' }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" d={d} />
+    </svg>
+  );
+}
+
+// What proof a parcel has, as small labelled chips.
+function ProofChips({ proof }) {
+  const chips = [];
+  if (proof.located) chips.push(['pin', `Location ×${proof.located}`, 'bg-emerald-50 text-emerald-700']);
+  if (proof.calls) chips.push(['phone', `${proof.calls} call${proof.calls > 1 ? 's' : ''}${proof.answered ? ` · ${proof.answered} answered` : ''}`, 'bg-sky-50 text-sky-700']);
+  if (proof.recordings) chips.push(['mic', `${proof.recordings} recording${proof.recordings > 1 ? 's' : ''}`, 'bg-violet-50 text-violet-700']);
+  return (
+    <div className="flex flex-wrap gap-1">
+      {chips.map(([k, label, tone]) => (
+        <span key={k} className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-medium ${tone}`}>
+          <Icon d={icon[k]} className="w-3 h-3" />{label}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 export default function OrdersPage() {
   const { getToken } = useAuth();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  
-  // Pagination state
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
 
-  // Fetch orders
-  const fetchOrders = async (pageNum = 1) => {
+  const [query, setQuery] = useState('');
+  const [search, setSearch] = useState(''); // query, after the user pauses typing
+  const [status, setStatus] = useState('');
+  const [reason, setReason] = useState('');
+  const [proofOnly, setProofOnly] = useState(false);
+  const [filters, setFilters] = useState({ statuses: [], reasons: [] });
+  const [open, setOpen] = useState(null);
+
+  const filtered = Boolean(search || status || reason || proofOnly);
+
+  useEffect(() => {
+    const t = setTimeout(() => setSearch(query.trim()), 350);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  useEffect(() => {
+    clientApi(getToken, 'orders/filters').then(setFilters).catch(() => {});
+  }, [getToken]);
+
+  const fetchOrders = useCallback(async (pageNum = 1) => {
     setLoading(true);
     setError(null);
-
+    const qs = new URLSearchParams({ page: String(pageNum), page_size: String(PAGE_SIZE) });
+    if (search) qs.set('q', search);
+    if (status) qs.set('status', status);
+    if (reason) qs.set('reason', reason);
+    if (proofOnly) qs.set('proof', 'true');
     try {
-      const token = await getToken();
-      const response = await fetch(`/api/orders?page=${pageNum}&page_size=20`, {
-        headers: { 'Authorization': `Bearer ${token}` },
-      });
-      const data = await response.json();
-
-      if (response.ok) {
-        setOrders(data.data || []);
-        setPage(data.page);
-        setTotalPages(data.total_pages);
-        setTotal(data.total);
-      } else {
-        setError(data.error || 'Failed to fetch orders');
-      }
+      const data = await clientApi(getToken, `orders?${qs}`);
+      setOrders(data.data || []);
+      setPage(data.page);
+      setTotalPages(data.total_pages);
+      setTotal(data.total);
+      setOpen(null);
     } catch (err) {
       setError(err.message);
     }
-
     setLoading(false);
-  };
+  }, [getToken, search, status, reason, proofOnly]);
+
+  useEffect(() => {
+    fetchOrders(1);
+  }, [fetchOrders]);
 
   const trust = useTrustScores(getToken, orders.map((o) => o.customer_phone));
 
-  // Fetch on mount
-  useEffect(() => {
-    fetchOrders(1);
-  }, []);
-
-  // Format date
-  const formatDate = (dateStr) => {
-    if (!dateStr) return '-';
-    return new Date(dateStr).toLocaleDateString('en-PK', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-    });
+  const clear = () => {
+    setQuery('');
+    setSearch('');
+    setStatus('');
+    setReason('');
+    setProofOnly(false);
   };
 
-  // Get status badge class
-  const getStatusClass = (status) => {
-    const s = status?.toLowerCase() || '';
-    if (s.includes('deliver')) return 'bg-green-100 text-green-800';
-    if (s.includes('transit') || s.includes('booked')) return 'bg-blue-100 text-blue-800';
-    if (s.includes('cancel') || s.includes('return')) return 'bg-red-100 text-red-800';
-    if (s.includes('pending')) return 'bg-yellow-100 text-yellow-800';
-    return 'bg-gray-100 text-gray-800';
-  };
+  const select = 'px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-blue-500 max-w-[16rem]';
 
   return (
     <div>
-      {/* Page Header */}
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-gray-900">My Orders</h1>
         <p className="text-gray-500">View all your booked parcels and their status</p>
       </div>
 
-      {/* Orders Card */}
       <div className="bg-white rounded-2xl border border-gray-200 p-6">
-        {/* Stats & Refresh */}
-        <div className="flex justify-between items-center mb-6 flex-wrap gap-4">
+        <div className="flex justify-between items-center mb-5 flex-wrap gap-4">
           <div className="flex gap-8">
             <div className="text-center">
-              <div className="text-2xl font-bold text-blue-500">{total.toLocaleString()}</div>
-              <div className="text-xs text-gray-500 uppercase tracking-wide">Total Orders</div>
+              <div className="text-2xl font-bold text-blue-500 tabular-nums">{total.toLocaleString()}</div>
+              <div className="text-xs text-gray-500 uppercase tracking-wide">{filtered ? 'Matching orders' : 'Total orders'}</div>
             </div>
             <div className="text-center">
-              <div className="text-2xl font-bold text-blue-500">{page}/{totalPages}</div>
+              <div className="text-2xl font-bold text-blue-500 tabular-nums">{page}/{totalPages}</div>
               <div className="text-xs text-gray-500 uppercase tracking-wide">Page</div>
             </div>
           </div>
@@ -103,95 +149,148 @@ export default function OrdersPage() {
             onClick={() => fetchOrders(page)}
             className="px-4 py-2 bg-blue-500 text-white font-medium rounded-xl hover:bg-blue-600 transition-all flex items-center gap-2"
           >
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
             </svg>
             Refresh
           </button>
         </div>
 
-        {/* Error Message */}
-        {error && (
-          <div className="bg-red-50 text-red-700 px-4 py-3 rounded-xl mb-4">
-            {error}
-          </div>
-        )}
+        {/* Search and filters */}
+        <div className="flex flex-wrap items-center gap-3 mb-5">
+          <label className="relative flex-1 min-w-[260px]">
+            <span className="sr-only">Search orders</span>
+            <svg className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search tracking ID, order #, name, phone, city, address, product"
+              className="w-full pl-9 pr-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20" />
+          </label>
+          <label className="sr-only" htmlFor="f-status">Status</label>
+          <select id="f-status" value={status} onChange={(e) => setStatus(e.target.value)} className={select}>
+            <option value="">All statuses</option>
+            {filters.statuses.map((s) => (
+              <option key={s.key} value={s.key}>{s.label} ({s.count.toLocaleString()})</option>
+            ))}
+          </select>
+          <label className="sr-only" htmlFor="f-reason">Attempt reason</label>
+          <select id="f-reason" value={reason} onChange={(e) => setReason(e.target.value)} className={select}>
+            <option value="">Any attempt reason</option>
+            {filters.reasons.map((r) => (
+              <option key={r.reason} value={r.reason}>{r.reason} ({r.count.toLocaleString()})</option>
+            ))}
+          </select>
+          <label className="inline-flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none px-1">
+            <input type="checkbox" checked={proofOnly} onChange={(e) => setProofOnly(e.target.checked)}
+              className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
+            Has delivery proof
+          </label>
+          {filtered && (
+            <button onClick={clear} className="text-sm text-blue-600 font-medium hover:underline">Clear</button>
+          )}
+        </div>
 
-        {/* Table */}
+        {error && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-xl mb-4">{error}</div>}
+
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-gray-50">
-                <th className="text-left p-3 font-semibold text-gray-700">Tracking ID</th>
-                <th className="text-left p-3 font-semibold text-gray-700">Customer</th>
-                <th className="text-left p-3 font-semibold text-gray-700">City</th>
-                <th className="text-left p-3 font-semibold text-gray-700">Amount</th>
-                <th className="text-left p-3 font-semibold text-gray-700">Status</th>
-                <th className="text-left p-3 font-semibold text-gray-700">Date</th>
-                <th className="text-left p-3 font-semibold text-gray-700">Airway Bill</th>
+                {['Tracking ID', 'Customer', 'City', 'Amount', 'Status', 'Booked', 'Delivery proof', 'Airway Bill'].map((h) => (
+                  <th key={h} className="text-left p-3 font-semibold text-gray-700 whitespace-nowrap">{h}</th>
+                ))}
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                // Loading skeleton
                 [...Array(5)].map((_, i) => (
                   <tr key={i} className="border-t border-gray-100">
-                    <td className="p-3"><div className="h-4 bg-gray-200 rounded animate-pulse w-24"></div></td>
-                    <td className="p-3"><div className="h-4 bg-gray-200 rounded animate-pulse w-28"></div></td>
-                    <td className="p-3"><div className="h-4 bg-gray-200 rounded animate-pulse w-20"></div></td>
-                    <td className="p-3"><div className="h-4 bg-gray-200 rounded animate-pulse w-16"></div></td>
-                    <td className="p-3"><div className="h-4 bg-gray-200 rounded animate-pulse w-20"></div></td>
-                    <td className="p-3"><div className="h-4 bg-gray-200 rounded animate-pulse w-24"></div></td>
-                    <td className="p-3"><div className="h-4 bg-gray-200 rounded animate-pulse w-12"></div></td>
+                    {['w-24', 'w-28', 'w-20', 'w-16', 'w-20', 'w-20', 'w-24', 'w-12'].map((w, j) => (
+                      <td key={j} className="p-3"><div className={`h-4 bg-gray-200 rounded animate-pulse ${w}`}></div></td>
+                    ))}
                   </tr>
                 ))
               ) : orders.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-gray-500">
-                    No orders found
+                  <td colSpan={8} className="p-8 text-center text-gray-500">
+                    {filtered ? (
+                      <>No orders match. <button onClick={clear} className="text-blue-600 hover:underline">Clear filters</button></>
+                    ) : 'No orders found'}
                   </td>
                 </tr>
               ) : (
                 orders.map((order) => (
-                  <tr key={order.id} className="border-t border-gray-100 hover:bg-gray-50">
-                    <td className="p-3">
-                      <Link
-                        href={`/dashboard/parcels/${encodeURIComponent(order.tracking_id)}`}
-                        className="font-mono text-blue-500 text-xs hover:underline"
-                        title="Full parcel details and delivery proof"
-                      >
-                        {order.tracking_id}
-                      </Link>
-                    </td>
-                    <td className="p-3 text-gray-700">
-                      <div>{order.customer_name || '-'}</div>
-                      <TrustBadge trust={trust[order.customer_phone]} />
-                    </td>
-                    <td className="p-3 text-gray-700">{order.customer_city || '-'}</td>
-                    <td className="p-3 font-semibold text-gray-900">
-                      Rs {order.total_collection_amount?.toLocaleString() || '0'}
-                    </td>
-                    <td className="p-3">
-                      <span className={`px-3 py-1 rounded-full text-xs font-semibold ${getStatusClass(order.status)}`}>
-                        {order.status}
-                      </span>
-                    </td>
-                    <td className="p-3 text-gray-500 text-xs">{formatDate(order.created_at)}</td>
-                    <td className="p-3">
-                      {order.airway_bill_url ? (
-                        <a
-                          href={order.airway_bill_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-3 py-1 bg-slate-900 text-white text-xs font-medium rounded hover:bg-slate-700 transition-all inline-flex items-center gap-1"
+                  <Fragment key={order.tracking_id}>
+                    <tr className={`border-t border-gray-100 hover:bg-gray-50 align-top ${open === order.tracking_id ? 'bg-blue-50/40' : ''}`}>
+                      <td className="p-3">
+                        <Link
+                          href={`/dashboard/parcels/${encodeURIComponent(order.tracking_id)}`}
+                          className="font-mono text-blue-500 text-xs hover:underline"
+                          title="Full parcel details and delivery proof"
                         >
-                          📄 PDF
-                        </a>
-                      ) : (
-                        <span className="text-gray-400">-</span>
-                      )}
-                    </td>
-                  </tr>
+                          {order.tracking_id}
+                        </Link>
+                        {order.order_ref_number && <div className="text-[11px] text-gray-400">#{order.order_ref_number}</div>}
+                      </td>
+                      <td className="p-3 text-gray-700">
+                        <div>{order.customer_name || '-'}</div>
+                        <TrustBadge trust={trust[order.customer_phone]} />
+                      </td>
+                      <td className="p-3 text-gray-700">{order.customer_city || '-'}</td>
+                      <td className="p-3 font-semibold text-gray-900 tabular-nums whitespace-nowrap">
+                        {order.prepaid ? <span className="text-gray-500 font-medium">Prepaid</span> : rupees(order.total_collection_amount)}
+                      </td>
+                      <td className="p-3">
+                        <span className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${statusClass(order.status)}`}>
+                          {order.status}
+                        </span>
+                        {order.last_reason && (
+                          <div className="text-[11px] text-gray-500 mt-1 max-w-[12rem]" title={`Last attempt ${formatWhen(order.last_attempt_at)}`}>
+                            {order.proof.attempts > 1 ? `${order.proof.attempts} attempts · ` : 'Attempt: '}{order.last_reason}
+                          </div>
+                        )}
+                      </td>
+                      <td className="p-3 text-gray-500 text-xs whitespace-nowrap">{formatDate(order.created_at)}</td>
+                      <td className="p-3">
+                        {order.proof.has_proof ? (
+                          <div className="space-y-1">
+                            <ProofChips proof={order.proof} />
+                            <button
+                              onClick={() => setOpen(open === order.tracking_id ? null : order.tracking_id)}
+                              aria-expanded={open === order.tracking_id}
+                              className="text-xs text-blue-600 font-medium hover:underline"
+                            >
+                              {open === order.tracking_id ? 'Hide proof' : 'View proof'}
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-gray-400">-</span>
+                        )}
+                      </td>
+                      <td className="p-3">
+                        {order.airway_bill_url ? (
+                          <a
+                            href={order.airway_bill_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-3 py-1 bg-slate-900 text-white text-xs font-medium rounded hover:bg-slate-700 transition-all inline-flex items-center gap-1"
+                          >
+                            📄 PDF
+                          </a>
+                        ) : (
+                          <span className="text-gray-400">-</span>
+                        )}
+                      </td>
+                    </tr>
+                    {open === order.tracking_id && (
+                      <tr className="bg-gray-50/60">
+                        <td colSpan={8} className="p-4">
+                          <DeliveryProof trackingId={order.tracking_id} getToken={getToken} />
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
                 ))
               )}
             </tbody>
@@ -199,67 +298,49 @@ export default function OrdersPage() {
         </div>
 
         {/* Pagination */}
-        <div className="flex justify-between items-center mt-6 pt-4 border-t border-gray-100 flex-wrap gap-4">
-          <span className="text-gray-500 text-sm">
-            Showing {orders.length > 0 ? ((page - 1) * 20) + 1 : 0}-{Math.min(page * 20, total)} of {total.toLocaleString()} orders
-          </span>
-          <div className="flex gap-1">
+        <div className="flex justify-between items-center mt-6 flex-wrap gap-4">
+          <div className="text-sm text-gray-500">
+            Showing {orders.length > 0 ? ((page - 1) * PAGE_SIZE) + 1 : 0}-{Math.min(page * PAGE_SIZE, total)} of {total.toLocaleString()} orders
+          </div>
+          <div className="flex gap-2">
             <button
               onClick={() => fetchOrders(page - 1)}
               disabled={page <= 1 || loading}
-              className="px-3 py-1 border border-gray-200 rounded text-sm hover:border-blue-500 hover:text-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-3 py-2 border border-gray-200 rounded-lg text-sm hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               ← Prev
             </button>
-            
-            {/* Page numbers */}
             {[...Array(Math.min(5, totalPages))].map((_, i) => {
               let pageNum;
-              if (totalPages <= 5) {
-                pageNum = i + 1;
-              } else if (page <= 3) {
-                pageNum = i + 1;
-              } else if (page >= totalPages - 2) {
-                pageNum = totalPages - 4 + i;
-              } else {
-                pageNum = page - 2 + i;
-              }
-
-              if (pageNum < 1 || pageNum > totalPages) return null;
-
+              if (totalPages <= 5) pageNum = i + 1;
+              else if (page <= 3) pageNum = i + 1;
+              else if (page >= totalPages - 2) pageNum = totalPages - 4 + i;
+              else pageNum = page - 2 + i;
               return (
                 <button
                   key={pageNum}
                   onClick={() => fetchOrders(pageNum)}
-                  disabled={loading}
-                  className={`px-3 py-1 rounded text-sm ${
-                    page === pageNum
-                      ? 'bg-blue-500 text-white'
-                      : 'border border-gray-200 hover:border-blue-500 hover:text-blue-500'
-                  }`}
+                  className={`px-3 py-2 rounded-lg text-sm ${page === pageNum ? 'bg-blue-500 text-white' : 'border border-gray-200 hover:bg-gray-50'}`}
                 >
                   {pageNum}
                 </button>
               );
             })}
-
             {totalPages > 5 && page < totalPages - 2 && (
               <>
-                <span className="px-2 text-gray-400">...</span>
+                <span className="px-2 py-2 text-gray-400">…</span>
                 <button
                   onClick={() => fetchOrders(totalPages)}
-                  disabled={loading}
-                  className="px-3 py-1 border border-gray-200 rounded text-sm hover:border-blue-500 hover:text-blue-500"
+                  className="px-3 py-2 border border-gray-200 rounded-lg text-sm hover:bg-gray-50"
                 >
                   {totalPages}
                 </button>
               </>
             )}
-
             <button
               onClick={() => fetchOrders(page + 1)}
               disabled={page >= totalPages || loading}
-              className="px-3 py-1 border border-gray-200 rounded text-sm hover:border-blue-500 hover:text-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-3 py-2 border border-gray-200 rounded-lg text-sm hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Next →
             </button>

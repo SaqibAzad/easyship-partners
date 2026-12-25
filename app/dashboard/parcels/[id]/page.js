@@ -4,14 +4,15 @@
 // PARCEL PAGE (/dashboard/parcels/[id])
 // ============================================
 // Everything about one parcel: where it is, the customer, the cash, your
-// instructions, and the rider's timeline with locations, calls and recordings.
+// instructions, delivery proof (each try: location, calls, recordings) and,
+// separately, the tracking history.
 // ============================================
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { clientApi, formatWhen, rupees } from '@/lib/clientApi';
-import DeliveryProof from '@/components/DeliveryProof';
+import { DeliveryProofView, TrackingHistory, useProof } from '@/components/DeliveryProof';
 import InstructionForm from '@/components/InstructionForm';
 import TrustBadge from '@/components/TrustBadge';
 
@@ -200,8 +201,26 @@ export default function ParcelPage({ params }) {
         </section>
       )}
 
+      <ProofAndTracking trackingId={p.tracking_id} getToken={getToken} />
+    </div>
+  );
+}
+
+
+// Delivery proof and tracking history, side by side, from one load.
+function ProofAndTracking({ trackingId, getToken }) {
+  const { proof, error, updatedAt } = useProof(trackingId, getToken);
+  if (error === 'hidden') return null;
+  if (!proof) {
+    return error ? <p className="text-sm text-red-600">{error}</p> : null;
+  }
+  return (
+    <div className="grid lg:grid-cols-3 gap-6 items-start">
+      <section className="lg:col-span-2 bg-white rounded-2xl border border-gray-200 p-5">
+        <DeliveryProofView proof={proof} getToken={getToken} updatedAt={updatedAt} />
+      </section>
       <section className="bg-white rounded-2xl border border-gray-200 p-5">
-        <DeliveryProof trackingId={p.tracking_id} getToken={getToken} />
+        <TrackingHistory events={proof.events} />
       </section>
     </div>
   );

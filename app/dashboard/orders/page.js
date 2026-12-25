@@ -174,9 +174,9 @@ export default function OrdersPage() {
               <option key={s.key} value={s.key}>{s.label} ({s.count.toLocaleString()})</option>
             ))}
           </select>
-          <label className="sr-only" htmlFor="f-reason">Attempt reason</label>
+          <label className="sr-only" htmlFor="f-reason">Why it is attempted now</label>
           <select id="f-reason" value={reason} onChange={(e) => setReason(e.target.value)} className={select}>
-            <option value="">Any attempt reason</option>
+            <option value="">Attempted now: any reason</option>
             {filters.reasons.map((r) => (
               <option key={r.reason} value={r.reason}>{r.reason} ({r.count.toLocaleString()})</option>
             ))}
@@ -247,7 +247,10 @@ export default function OrdersPage() {
                         </span>
                         {order.last_reason && (
                           <div className="text-[11px] text-gray-500 mt-1 max-w-[12rem]" title={`Last attempt ${formatWhen(order.last_attempt_at)}`}>
-                            {order.proof.attempts > 1 ? `${order.proof.attempts} attempts · ` : 'Attempt: '}{order.last_reason}
+                            {(order.status || '').trim().toLowerCase() === 'attempted'
+                              ? (order.proof.attempts > 1 ? `${order.proof.attempts} attempts · ` : '')
+                              : 'Earlier attempt: '}
+                            {order.last_reason}
                           </div>
                         )}
                       </td>

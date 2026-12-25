@@ -206,7 +206,11 @@ export default function TrackPage() {
               )}
             </div>
 
-            {trackedId && <DeliveryProof trackingId={trackedId} getToken={getToken} />}
+            {trackedId && (
+              <div className="mt-8 pt-6 border-t border-gray-200">
+                <DeliveryProof trackingId={trackedId} getToken={getToken} />
+              </div>
+            )}
           </div>
         )}
 

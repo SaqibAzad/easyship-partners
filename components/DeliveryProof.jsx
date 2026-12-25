@@ -1,11 +1,14 @@
 'use client';
 
 // ============================================
-// DELIVERY PROOF
+// DELIVERY PROOF and TRACKING HISTORY
 // ============================================
-// What the rider did for one parcel: every status change with where the
-// rider was, and every call to the customer with its length and recording.
-// Refreshes every 20 seconds while open.
+// Two separate views of one parcel, from the same data:
+// - DeliveryProof: each delivery try (out for delivery -> delivered or
+//   attempted), with where the rider was and the calls made in that run.
+// - TrackingHistory: every status update, plain, no maps or calls.
+// useProof() loads the data once (refreshing every 20 seconds) for pages
+// that show both; <DeliveryProof trackingId=…> loads it on its own.
 // ============================================
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -37,10 +40,9 @@ const NO_LOCATION = {
   unavailable: 'Location unavailable',
 };
 
-function isAttempt(status) {
-  const s = (status || '').toLowerCase();
-  return s === 'attempted' || s === 'out for return';
-}
+const norm = (status) => (status || '').trim().toLowerCase();
+const DELIVERED = ['delivered', 'settled', 'confirming delivery'];
+const RETURNED = ['returned', 'returned to supplier', 'out for return'];
 
 function LocationBlock({ location, note }) {
   if (!location) {
@@ -146,13 +148,14 @@ function Recording({ call, getToken }) {
   );
 }
 
-export default function DeliveryProof({ trackingId, getToken }) {
+export function useProof(trackingId, getToken) {
   const [proof, setProof] = useState(null);
   const [error, setError] = useState(null);
   const [updatedAt, setUpdatedAt] = useState(null);
   const timer = useRef(null);
 
   const load = useCallback(async () => {
+    if (!trackingId) return;
     try {
       const token = await getToken();
       const res = await fetch(`/api/proof?id=${encodeURIComponent(trackingId)}`, {
@@ -182,99 +185,178 @@ export default function DeliveryProof({ trackingId, getToken }) {
     return () => clearInterval(timer.current);
   }, [load]);
 
-  if (error === 'hidden') return null;
-  if (!proof) {
-    return error ? <p className="text-sm text-red-600 mt-6">{error}</p> : null;
-  }
+  return { proof, error, updatedAt };
+}
 
-  // One timeline, newest first: status changes and calls.
+// Splits the activity into delivery runs, oldest first. A run starts at
+// Out For Delivery and ends when it is marked Delivered, Attempted or Returned;
+// calls belong to the run they were made in.
+function deliveryRuns(proof) {
   const items = [
     ...proof.events.map((e) => ({ kind: 'status', at: e.at, data: e })),
     ...proof.calls.map((c) => ({ kind: 'call', at: c.dialed_at, data: c })),
-  ].sort((a, b) => new Date(b.at) - new Date(a.at));
+  ].sort((a, b) => new Date(a.at) - new Date(b.at));
+  const runs = [];
+  let run = { started: null, calls: [], outcome: null };
+  for (const it of items) {
+    if (it.kind === 'call') {
+      run.calls.push(it.data);
+      continue;
+    }
+    const s = norm(it.data.status);
+    if (s === 'out for delivery') {
+      if (run.calls.length) runs.push(run); // calls with no outcome before a new run
+      run = { started: it.data, calls: [], outcome: null };
+    } else if (s === 'attempted' || DELIVERED.includes(s) || RETURNED.includes(s)) {
+      run.outcome = it.data;
+      runs.push(run);
+      run = { started: null, calls: [], outcome: null };
+    }
+  }
+  const outNow = norm(proof.status) === 'out for delivery';
+  if (run.calls.length || (run.started && outNow)) runs.push({ ...run, current: outNow });
+  let n = 0;
+  for (const r of runs) {
+    if (r.outcome && norm(r.outcome.status) === 'attempted') r.attempt = ++n;
+  }
+  return runs;
+}
 
+function CallRow({ call, getToken }) {
   return (
-    <div className="mt-8">
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-bold text-gray-900">Delivery proof</h3>
-        {updatedAt && (
-          <span className="flex items-center gap-1.5 text-xs text-gray-400">
-            <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
-            Live · updated {updatedAt.toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' })}
-          </span>
+    <div className="py-2.5 border-t border-gray-100 first:border-0">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <svg className="w-4 h-4 text-blue-600 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M6.6 10.8a15.1 15.1 0 006.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 013 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z" />
+        </svg>
+        <span className="font-medium text-gray-800">Call {formatTime(call.dialed_at)}</span>
+        <OutcomeBadge call={call} />
+        {call.outcome === 'answered' && call.duration_s != null && (
+          <span className="text-xs font-semibold text-gray-700 tabular-nums">{formatDuration(call.duration_s)}</span>
+        )}
+        <span className="text-xs text-gray-500">
+          {call.number}{call.result_source === 'estimate' ? ' · length estimated' : ''}
+        </span>
+        {call.location && (
+          <a href={call.location.maps_url} target="_blank" rel="noreferrer" className="text-xs text-blue-600 font-medium hover:underline">
+            Called from here (± {Math.round(call.location.accuracy_m || 0)} m)
+          </a>
         )}
       </div>
+      <Recording call={call} getToken={getToken} />
+    </div>
+  );
+}
 
-      <div className="grid grid-cols-3 gap-3 mb-6">
-        <div className="rounded-2xl p-4 text-white bg-gradient-to-br from-rose-500 to-rose-700">
-          <p className="text-2xl font-bold">{proof.attempts}</p>
-          <p className="text-xs text-white/90">Delivery attempts</p>
-        </div>
-        <div className="rounded-2xl p-4 text-white bg-gradient-to-br from-blue-500 to-blue-700">
-          <p className="text-2xl font-bold">{proof.calls_made}</p>
-          <p className="text-xs text-white/90">Calls to customer</p>
-        </div>
-        <div className="rounded-2xl p-4 text-white bg-gradient-to-br from-emerald-500 to-emerald-700">
-          <p className="text-2xl font-bold">{proof.calls_answered}</p>
-          <p className="text-xs text-white/90">Calls answered</p>
-        </div>
+function RunCard({ run, getToken }) {
+  const o = run.outcome;
+  const delivered = o && DELIVERED.includes(norm(o.status));
+  const returned = o && RETURNED.includes(norm(o.status));
+  const [tone, title] = run.current
+    ? ['border-blue-200 bg-blue-50/30', 'Out for delivery now']
+    : delivered
+      ? ['border-emerald-200 bg-emerald-50/30', 'Delivered']
+      : returned
+        ? ['border-rose-200 bg-rose-50/30', `${o.status}`]
+        : o
+          ? ['border-rose-200 bg-rose-50/30', `Attempt ${run.attempt}: not delivered`]
+          : ['border-gray-200 bg-white', 'Calls with no result yet'];
+  const reason = o && !delivered && !returned && o.message ? (o.message.match(/"([^"]+)"/)?.[1] || o.message) : null;
+  const who = (o || run.started)?.rider_name;
+  return (
+    <div className={`rounded-2xl border p-4 ${tone}`}>
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <span className={`font-bold ${delivered ? 'text-emerald-800' : o ? 'text-rose-800' : run.current ? 'text-blue-800' : 'text-gray-900'}`}>{title}</span>
+        <span className="text-xs text-gray-500">
+          {o ? formatTime(o.at) : run.started ? `since ${formatTime(run.started.at)}` : ''}
+          {who ? ` · ${who}` : ''}
+        </span>
       </div>
-
-      {items.length === 0 ? (
-        <p className="text-gray-500 text-sm">No rider activity yet.</p>
-      ) : (
-        <div className="space-y-3">
-          {items.map((item, i) =>
-            item.kind === 'status' ? (
-              <div
-                key={`s${i}`}
-                className={`rounded-2xl border p-4 ${isAttempt(item.data.status) ? 'border-rose-200 bg-rose-50/40' : 'border-gray-200 bg-white'}`}
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className={`text-sm font-bold ${isAttempt(item.data.status) ? 'text-rose-700' : 'text-gray-900'}`}>
-                    {item.data.status}
-                  </span>
-                  <span className="text-xs text-gray-400">{formatTime(item.data.at)}</span>
-                  {item.data.rider_name && <span className="text-xs text-gray-500">· {item.data.rider_name}</span>}
-                </div>
-                {item.data.message && <p className="text-sm text-gray-600 mt-1">{item.data.message}</p>}
-                <LocationBlock location={item.data.location} note={item.data.location_note} />
-              </div>
-            ) : (
-              <div key={`c${i}`} className="rounded-2xl border border-gray-200 bg-white p-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-sm font-bold text-gray-900">
-                    <svg className="w-4 h-4 text-blue-600" viewBox="0 0 24 24" fill="currentColor">
-                      <path d="M6.6 10.8a15.1 15.1 0 006.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 013 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z" />
-                    </svg>
-                    Call to customer
-                  </span>
-                  <OutcomeBadge call={item.data} />
-                  {item.data.outcome === 'answered' && item.data.duration_s != null && (
-                    <span className="text-xs font-semibold text-gray-700">{formatDuration(item.data.duration_s)}</span>
-                  )}
-                </div>
-                <p className="text-xs text-gray-500 mt-1">
-                  {formatTime(item.data.dialed_at)} · {item.data.number}
-                  {item.data.rider_name ? ` · ${item.data.rider_name}` : ''}
-                  {item.data.result_source === 'estimate' ? ' · length estimated' : ''}
-                </p>
-                <Recording call={item.data} getToken={getToken} />
-                {item.data.location && (
-                  <a
-                    href={item.data.location.maps_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-block mt-2 text-xs text-blue-600 font-medium hover:underline"
-                  >
-                    Where the rider called from (± {Math.round(item.data.location.accuracy_m || 0)} m)
-                  </a>
-                )}
-              </div>
-            ),
+      {reason && <p className="text-sm text-gray-700 mt-1">Reason: {reason}</p>}
+      {o && (
+        <>
+          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mt-3">
+            Where it was marked {delivered ? 'delivered' : returned ? 'returned' : 'attempted'}
+          </p>
+          {o.location || o.location_note ? (
+            <LocationBlock location={o.location} note={o.location_note} />
+          ) : (
+            <p className="text-xs text-gray-400 mt-1">No location (sent before location proof began)</p>
           )}
-        </div>
+        </>
+      )}
+      <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mt-3">
+        Calls to the customer{run.calls.length ? ` (${run.calls.length})` : ''}
+      </p>
+      {run.calls.length === 0 ? (
+        <p className="text-xs text-gray-400 mt-1">No calls recorded in this run</p>
+      ) : (
+        <div className="mt-1">{run.calls.map((c) => <CallRow key={c.ref} call={c} getToken={getToken} />)}</div>
       )}
     </div>
   );
+}
+
+function LiveNote({ updatedAt }) {
+  if (!updatedAt) return null;
+  return (
+    <span className="flex items-center gap-1.5 text-xs text-gray-400">
+      <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" aria-hidden="true" />
+      Live · updated {updatedAt.toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' })}
+    </span>
+  );
+}
+
+// Proof only: each delivery try with location and calls. No status history.
+export function DeliveryProofView({ proof, getToken, updatedAt, title = 'Delivery proof' }) {
+  const runs = deliveryRuns(proof).reverse();
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+        <h3 className="text-lg font-bold text-gray-900">{title}</h3>
+        <LiveNote updatedAt={updatedAt} />
+      </div>
+      <p className="text-sm text-gray-500 mb-4 tabular-nums">
+        {proof.attempts} attempt{proof.attempts === 1 ? '' : 's'} · {proof.calls_made} call{proof.calls_made === 1 ? '' : 's'} placed · {proof.calls_answered} answered
+      </p>
+      {runs.length === 0 ? (
+        <p className="text-sm text-gray-500">No delivery proof yet. It appears when a rider delivers or attempts this parcel.</p>
+      ) : (
+        <div className="space-y-3">{runs.map((r, i) => <RunCard key={i} run={r} getToken={getToken} />)}</div>
+      )}
+    </div>
+  );
+}
+
+// Tracking only: every status update, newest first. No maps or calls.
+export function TrackingHistory({ events, title = 'Tracking history' }) {
+  const list = [...(events || [])].sort((a, b) => new Date(b.at) - new Date(a.at));
+  return (
+    <div>
+      <h3 className="text-lg font-bold text-gray-900 mb-4">{title}</h3>
+      {list.length === 0 ? (
+        <p className="text-sm text-gray-500">No updates yet.</p>
+      ) : (
+        <ol className="relative pl-6 border-l-2 border-gray-200 space-y-4">
+          {list.map((e, i) => (
+            <li key={i} className="relative">
+              <span className={`absolute -left-[31px] top-1 w-3.5 h-3.5 rounded-full border-2 border-white ${i === 0 ? 'bg-blue-500 ring-4 ring-blue-100' : 'bg-gray-300'}`} aria-hidden="true" />
+              <p className={`text-sm font-semibold ${i === 0 ? 'text-blue-700' : 'text-gray-900'}`}>{e.status}</p>
+              {e.message && e.message !== `Your parcel status updated to ${e.status}` && (
+                <p className="text-sm text-gray-600">{e.message}</p>
+              )}
+              <p className="text-xs text-gray-400">{formatTime(e.at)}{e.rider_name ? ` · ${e.rider_name}` : ''}</p>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+export default function DeliveryProof({ trackingId, getToken }) {
+  const { proof, error, updatedAt } = useProof(trackingId, getToken);
+  if (error === 'hidden') return null;
+  if (!proof) return error ? <p className="text-sm text-red-600">{error}</p> : null;
+  return <DeliveryProofView proof={proof} getToken={getToken} updatedAt={updatedAt} />;
 }

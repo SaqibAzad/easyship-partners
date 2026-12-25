@@ -4,7 +4,7 @@ import { getPartnerFromToken } from '@/lib/serverAuth';
 // Client portal data from the EasyShip API, for the signed-in partner only.
 // The partner's API key never reaches the browser. Only these paths pass.
 const ALLOWED = {
-  GET: [/^dashboard$/, /^attempts$/, /^parcels\/[A-Za-z0-9_-]{4,40}\/details$/],
+  GET: [/^dashboard$/, /^attempts$/, /^orders$/, /^orders\/filters$/, /^parcels\/[A-Za-z0-9_-]{4,40}\/details$/],
   POST: [/^parcels\/[A-Za-z0-9_-]{4,40}\/instruction$/, /^customer-scores$/],
 };
 

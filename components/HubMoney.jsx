@@ -2,11 +2,12 @@
 
 // A hub admin's money on the web, the same as in the app: cash with riders,
 // handovers waiting for their scan, what they hold to send to EasyShip, and
-// what they sent. Receiving cash from a rider stays in the app: it needs the
-// rider's code to be scanned.
+// what they sent. Cash is received with the rider's 6-digit PIN
+// (components/ReceiveHandover.jsx); the app can scan the QR code instead.
 
 import { useState } from 'react';
 import { staffApi } from '@/lib/staffAuth';
+import ReceiveHandover from './ReceiveHandover';
 
 const rs = (n) => `Rs ${Math.round(Number(n) || 0).toLocaleString('en-PK')}`;
 const when = (t) =>
@@ -32,8 +33,9 @@ function Card({ title, right, children, tone = 'border-slate-800' }) {
   );
 }
 
-export default function HubMoney({ summary, riders, waiting, onDone, onError }) {
+export default function HubMoney({ summary, riders, waiting, me, onDone, onError }) {
   const [busy, setBusy] = useState(false);
+  const [receiving, setReceiving] = useState(null);
   const holding = summary?.holding || { amount: 0, online_amount: 0, handovers: [] };
   const deposits = summary?.deposits || [];
   const waitingDeposit = deposits.find((d) => d.status === 'submitted');
@@ -77,6 +79,13 @@ export default function HubMoney({ summary, riders, waiting, onDone, onError }) 
 
   return (
     <div className="space-y-6">
+      {receiving && (
+        <ReceiveHandover
+          handover={receiving}
+          onClose={() => { setReceiving(null); onDone(null); }}
+          onDone={(msg) => { setReceiving(null); onDone(msg); }}
+        />
+      )}
       {day?.today && holding.amount > 0 && (
         <div className={`rounded-xl border px-4 py-3 text-sm ${late ? 'border-red-700/50 bg-red-500/10 text-red-200' : 'border-amber-700/50 bg-amber-500/10 text-amber-100'}`}>
           <b className="text-white">Payout day.</b> Clients are paid today at 5 PM.{' '}
@@ -166,12 +175,23 @@ export default function HubMoney({ summary, riders, waiting, onDone, onError }) 
                       <td className="py-2 pr-3 text-slate-200">{h.rider_name || h.rider_email}</td>
                       <td className="py-2 pr-3 text-right tabular-nums text-slate-400">{h.parcel_count} orders</td>
                       <td className="py-2 pr-3 text-slate-400">{when(h.submitted_at)}</td>
-                      <td className="py-2 text-right tabular-nums text-white">{rs(h.amount)}</td>
+                      <td className="py-2 pr-3 text-right tabular-nums text-white">
+                        {rs(h.amount)}
+                        {Number(h.online_amount) > 0 && <div className="text-xs text-slate-500">online {rs(h.online_amount)}</div>}
+                      </td>
+                      <td className="py-2 text-right">
+                        {h.rider_email === me?.email ? (
+                          <span className="text-xs text-slate-500" title="You can't receive your own cash">Yours</span>
+                        ) : (
+                          <button onClick={() => setReceiving(h)}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">Receive</button>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              <p className="text-slate-500 text-xs mt-3">To receive, scan the rider&apos;s code in the EasyShip app and count the cash.</p>
+              <p className="text-slate-500 text-xs mt-3">Receive with the rider&apos;s 6-digit PIN from their code screen, or scan the code in the app.</p>
             </>
           )}
         </Card>

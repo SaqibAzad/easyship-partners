@@ -19,6 +19,8 @@ const ALLOWED = [
   ['POST', /^admin\/deposits\/\d+\/cancel$/],
   ['GET', /^admin\/cod\/riders$/],
   ['GET', /^admin\/cod\/handovers$/],
+  ['POST', /^admin\/cod\/scan$/],
+  ['POST', /^admin\/cod\/handovers\/\d+\/(receive|reject)$/],
   ['GET', /^admin\/warehouses$/],
   ['POST', /^admin\/staff$/],
   ['POST', /^admin\/staff\/[^/]+\/(approve|reject)$/],

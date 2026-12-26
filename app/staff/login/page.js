@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { onStaffChange, staffApi, staffSignIn, staffSignOut } from '@/lib/staffAuth';
 
-// EasyShip Accounts signs in here with the same email and password they use
-// in the EasyShip app. Riders and hub admins work in the app instead.
+// EasyShip Accounts and hub admins sign in here with the same email and
+// password they use in the EasyShip app. Riders work in the app only.
 export default function StaffLoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState('');
@@ -17,9 +17,11 @@ export default function StaffLoginPage() {
 
   const enter = async () => {
     const me = await staffApi('rider/me');
-    if (me.role !== 'accounts' || me.status !== 'approved') {
+    if (!['accounts', 'admin'].includes(me.role) || me.status !== 'approved' || me.active === false) {
       await staffSignOut();
-      throw new Error('This login is not EasyShip Accounts. Riders and hub admins use the EasyShip app.');
+      throw new Error(me.role === 'rider'
+        ? 'Riders use the EasyShip app. This sign-in is for hub admins and Accounts.'
+        : 'This login is not an approved EasyShip hub admin or Accounts.');
     }
     router.replace('/staff');
   };
@@ -82,7 +84,7 @@ export default function StaffLoginPage() {
           <h1 className="text-3xl font-bold text-white tracking-tight">
             Easyship<span className="text-emerald-500">.Staff</span>
           </h1>
-          <p className="text-slate-400 mt-2 text-sm">Accounts sign-in · use your EasyShip app login</p>
+          <p className="text-slate-400 mt-2 text-sm">Hub admins &amp; Accounts · use your EasyShip app login</p>
         </div>
 
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-2xl">

@@ -1,12 +1,15 @@
 'use client';
 
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { onStaffChange, staffApi, staffSignOut } from '@/lib/staffAuth';
 import StaffPayouts from '@/components/StaffPayouts';
+import HubMoney from '@/components/HubMoney';
 
 // EasyShip Accounts: every hub at a glance, sign-ups waiting for approval,
 // money hub admins send to EasyShip (approve or turn down), and the team.
+// A hub admin sees their own hub: riders' cash, sending money to EasyShip,
+// riders waiting for approval and their riders (the API limits them to it).
 
 const rs = (n) => `Rs ${Math.round(Number(n) || 0).toLocaleString('en-PK')}`;
 const ROLE = { rider: 'Rider', admin: 'Hub admin', accounts: 'Accounts' };
@@ -187,8 +190,9 @@ function Deposits({ deposits, onDone, onError }) {
   );
 }
 
-function AddPerson({ hubs, onDone, onCancel }) {
-  const [f, setF] = useState({ name: '', email: '', phone: '', role: 'admin', warehouse_id: '', password: '' });
+function AddPerson({ hubs, onDone, onCancel, hub = null }) {
+  // hub: a hub admin adds riders to their own hub only.
+  const [f, setF] = useState({ name: '', email: '', phone: '', role: hub ? 'rider' : 'admin', warehouse_id: hub ? String(hub) : '', password: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -217,19 +221,21 @@ function AddPerson({ hubs, onDone, onCancel }) {
 
   return (
     <form onSubmit={save} className="bg-slate-900 border border-emerald-700/50 rounded-2xl p-5 space-y-3">
-      <h3 className="text-white font-bold text-lg">Add a person</h3>
+      <h3 className="text-white font-bold text-lg">{hub ? 'Add a rider' : 'Add a person'}</h3>
       <p className="text-slate-400 text-sm">People you add are approved at once. Riders can also sign up in the app and wait for their hub admin.</p>
       {error && <div className="bg-red-500/10 border border-red-500/30 text-red-400 px-3 py-2 rounded-lg text-sm">{error}</div>}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         <input className={input} placeholder="Full name" value={f.name} onChange={set('name')} required />
         <input className={input} type="email" placeholder="Login email" value={f.email} onChange={set('email')} required />
         <input className={input} placeholder="Mobile, e.g. 0300 1234567" value={f.phone} onChange={set('phone')} />
-        <select className={input} value={f.role} onChange={set('role')}>
-          <option value="admin">Hub admin</option>
-          <option value="rider">Rider</option>
-          <option value="accounts">Accounts (every hub)</option>
-        </select>
-        {f.role !== 'accounts' && (
+        {!hub && (
+          <select className={input} value={f.role} onChange={set('role')}>
+            <option value="admin">Hub admin</option>
+            <option value="rider">Rider</option>
+            <option value="accounts">Accounts (every hub)</option>
+          </select>
+        )}
+        {!hub && f.role !== 'accounts' && (
           <select className={input} value={f.warehouse_id} onChange={set('warehouse_id')} required>
             <option value="">Choose hub…</option>
             {hubs.map((h) => (
@@ -260,9 +266,11 @@ function AddPerson({ hubs, onDone, onCancel }) {
 export default function StaffDashboard() {
   const router = useRouter();
   const [me, setMe] = useState(null);
+  const meRef = useRef(null);
   const [hubs, setHubs] = useState([]);
   const [staff, setStaff] = useState([]);
   const [deposits, setDeposits] = useState([]);
+  const [hubMoney, setHubMoney] = useState({ summary: null, riders: [], waiting: [] });
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
@@ -271,8 +279,18 @@ export default function StaffDashboard() {
   const [filterHub, setFilterHub] = useState('all');
   const [search, setSearch] = useState('');
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (who) => {
     try {
+      if ((who || meRef.current)?.role === 'admin') {
+        const [s, summary, riders, waiting] = await Promise.all([
+          staffApi('admin/staff'), staffApi('admin/deposits/summary'), staffApi('admin/cod/riders'),
+          staffApi('admin/cod/handovers?status=submitted'),
+        ]);
+        setStaff(s);
+        setHubMoney({ summary, riders, waiting });
+        setError('');
+        return;
+      }
       const [o, s, d] = await Promise.all([
         staffApi('accounts/overview'), staffApi('admin/staff'), staffApi('accounts/deposits?status=all'),
       ]);
@@ -293,12 +311,13 @@ export default function StaffDashboard() {
       if (!user) return router.replace('/staff/login');
       try {
         const m = await staffApi('rider/me');
-        if (m.role !== 'accounts' || m.status !== 'approved') {
+        if (!['accounts', 'admin'].includes(m.role) || m.status !== 'approved' || m.active === false) {
           await staffSignOut();
           return router.replace('/staff/login');
         }
+        meRef.current = m;
         setMe(m);
-        load();
+        load(m);
       } catch (e) {
         setError(e.message);
         setLoading(false);
@@ -316,12 +335,22 @@ export default function StaffDashboard() {
       t.withAdmins += h.cash.received_by_admins;
       t.sent += h.cash.submitted_to_accounts || 0;
     }
-    t.pending = staff.filter((p) => p.status === 'pending' && p.active).length;
+    t.pending = staff.filter((p) => p.status === 'pending' && p.active && (me?.role !== 'admin' || p.role === 'rider')).length;
+    if (me?.role === 'admin') {
+      const r = hubMoney.riders;
+      t.riders = staff.filter((p) => p.role === 'rider' && p.active && p.status === 'approved').length;
+      t.withRiders = r.reduce((a, x) => a + Number(x.pending_total || 0), 0);
+      t.awaiting = hubMoney.waiting.reduce((a, x) => a + Number(x.amount || 0), 0);
+      t.withAdmins = Number(hubMoney.summary?.holding?.amount || 0);
+      t.sent = (hubMoney.summary?.deposits || []).filter((d) => d.status === 'submitted').reduce((a, d) => a + d.amount, 0);
+    }
     return t;
-  }, [hubs, staff]);
+  }, [hubs, staff, me, hubMoney]);
 
+  const isHub = me?.role === 'admin';
   const pending = staff
     .filter((p) => p.status === 'pending' && p.active)
+    .filter((p) => !isHub || p.role === 'rider') // only Accounts approves admins
     .sort((a, b) => (a.role === b.role ? 0 : a.role === 'admin' ? -1 : 1));
 
   const team = staff
@@ -372,11 +401,11 @@ export default function StaffDashboard() {
       <header className="border-b border-slate-800 bg-slate-900/60">
         <div className="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between gap-4">
           <div>
-            <h1 className="text-xl font-bold text-white">Easyship<span className="text-emerald-500">.Accounts</span></h1>
-            <p className="text-slate-400 text-xs">Every hub · {me?.email}</p>
+            <h1 className="text-xl font-bold text-white">Easyship<span className="text-emerald-500">{isHub ? '.Hub' : '.Accounts'}</span></h1>
+            <p className="text-slate-400 text-xs">{isHub ? `${me?.warehouse_code || 'Your'} hub` : 'Every hub'} · {me?.email}</p>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={load} className="px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-slate-800">Refresh</button>
+            <button onClick={() => load()} className="px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-slate-800">Refresh</button>
             <button
               onClick={async () => { await staffSignOut(); router.replace('/staff/login'); }}
               className="px-3 py-2 rounded-lg text-sm bg-slate-800 hover:bg-slate-700 text-white"
@@ -391,6 +420,16 @@ export default function StaffDashboard() {
         {error && <div className="bg-red-500/10 border border-red-500/30 text-red-300 px-4 py-3 rounded-xl text-sm">{error}</div>}
         {notice && <div className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 px-4 py-3 rounded-xl text-sm">{notice}</div>}
 
+        {isHub ? (
+        <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+          <Stat label="Riders waiting" value={totals.pending} tone={totals.pending ? 'amber' : 'slate'} hint="For your approval" />
+          <Stat label="Active riders" value={totals.riders} />
+          <Stat label="Cash with riders" value={rs(totals.withRiders)} tone="sky" hint="Delivered, not handed over" />
+          <Stat label="Waiting for your scan" value={rs(totals.awaiting)} tone="violet" hint="Scan in the app to receive" />
+          <Stat label="With you to send" value={rs(totals.withAdmins)} tone="emerald" hint="Send to EasyShip below" />
+          <Stat label="Sent to Accounts" value={rs(totals.sent)} tone={totals.sent ? 'amber' : 'slate'} hint="Waiting for approval" />
+        </section>
+        ) : (
         <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
           <Stat label="Waiting for approval" value={totals.pending} tone={totals.pending ? 'amber' : 'slate'} />
           <Stat label="Active riders" value={totals.riders} />
@@ -399,7 +438,19 @@ export default function StaffDashboard() {
           <Stat label="With hub admins" value={rs(totals.withAdmins)} tone="emerald" hint="Received, not sent to EasyShip" />
           <Stat label="Sent, waiting for you" value={rs(totals.sent)} tone={totals.sent ? 'amber' : 'slate'} hint="Approve below once it arrives" />
         </section>
+        )}
 
+        {isHub && (
+          <HubMoney
+            summary={hubMoney.summary}
+            riders={hubMoney.riders}
+            waiting={hubMoney.waiting}
+            onDone={(msg) => { setNotice(msg); setError(''); load(); }}
+            onError={setError}
+          />
+        )}
+
+        {!isHub && <>
         <Deposits
           deposits={deposits}
           onDone={(msg) => { setNotice(msg); setError(''); load(); }}
@@ -411,9 +462,10 @@ export default function StaffDashboard() {
           onDone={(msg) => { setNotice(msg); setError(''); }}
           onError={setError}
         />
+        </>}
 
         <section>
-          <h2 className="text-white font-bold text-lg mb-3">Waiting for approval</h2>
+          <h2 className="text-white font-bold text-lg mb-3">{isHub ? 'Riders waiting for approval' : 'Waiting for approval'}</h2>
           {pending.length === 0 ? (
             <p className="text-slate-500 text-sm">Nobody is waiting. Riders are usually approved by their hub admin in the app; hub admins appear here.</p>
           ) : (
@@ -447,7 +499,7 @@ export default function StaffDashboard() {
           )}
         </section>
 
-        <section>
+        {!isHub && <section>
           <h2 className="text-white font-bold text-lg mb-3">Hubs</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {hubs.map((h) => (
@@ -484,20 +536,20 @@ export default function StaffDashboard() {
               </div>
             ))}
           </div>
-        </section>
+        </section>}
 
         <section>
           <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-            <h2 className="text-white font-bold text-lg">Team</h2>
+            <h2 className="text-white font-bold text-lg">{isHub ? 'Your riders' : 'Team'}</h2>
             <div className="flex flex-wrap gap-2">
               <input className={`${input} w-56`} placeholder="Search name, email, phone" value={search} onChange={(e) => setSearch(e.target.value)} />
-              <select className={`${input} w-40`} value={filterHub} onChange={(e) => setFilterHub(e.target.value)}>
+              {!isHub && <select className={`${input} w-40`} value={filterHub} onChange={(e) => setFilterHub(e.target.value)}>
                 <option value="all">All hubs</option>
                 {hubOptions.map((h) => <option key={h.id} value={String(h.id)}>{h.code}</option>)}
                 <option value="none">No hub</option>
-              </select>
+              </select>}
               {!adding && (
-                <button onClick={() => setAdding(true)} className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">Add person</button>
+                <button onClick={() => setAdding(true)} className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">{isHub ? 'Add rider' : 'Add person'}</button>
               )}
             </div>
           </div>
@@ -505,6 +557,7 @@ export default function StaffDashboard() {
             <div className="mb-4">
               <AddPerson
                 hubs={hubOptions}
+                hub={isHub ? me?.warehouse_id : null}
                 onCancel={() => setAdding(false)}
                 onDone={(p) => { setAdding(false); setNotice(`${p.name} added${p.login === 'created' ? ' with a new login' : ''}.`); load(); }}
               />
@@ -525,7 +578,7 @@ export default function StaffDashboard() {
                     <tr key={p.email} className="border-t border-slate-800">
                       <td className="px-4 py-3"><p className={`font-semibold ${p.active ? 'text-white' : 'text-slate-500 line-through'}`}>{p.name}</p><p className="text-slate-500 text-xs">{p.email}</p></td>
                       <td className="px-4 py-3">
-                        {self || p.role === 'accounts' ? (
+                        {self || isHub || p.role === 'accounts' ? (
                           <Badge tone="emerald">{ROLE[p.role]}</Badge>
                         ) : (
                           <select
@@ -543,6 +596,8 @@ export default function StaffDashboard() {
                       <td className="px-4 py-3">
                         {p.role === 'accounts' ? (
                           <span className="text-slate-400">All hubs</span>
+                        ) : isHub ? (
+                          <span className="text-slate-300">{p.warehouse_code}</span>
                         ) : (
                           <select
                             aria-label={`Hub of ${p.name}`}
@@ -565,6 +620,8 @@ export default function StaffDashboard() {
                       <td className="px-4 py-3 text-right">
                         {self ? (
                           <span className="text-slate-500 text-xs">You</span>
+                        ) : isHub && p.role !== 'rider' ? (
+                          <span className="text-slate-500 text-xs">Accounts manages admins</span>
                         ) : (
                           <button
                             disabled={busyEmail === p.email}

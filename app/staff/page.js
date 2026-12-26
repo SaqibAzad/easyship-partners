@@ -326,6 +326,13 @@ export default function StaffDashboard() {
     return () => unsub();
   }, [router, load]);
 
+  // Hub admins: new handovers show up without pressing Refresh.
+  useEffect(() => {
+    if (me?.role !== 'admin') return undefined;
+    const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 30000);
+    return () => clearInterval(t);
+  }, [me, load]);
+
   const totals = useMemo(() => {
     const t = { riders: 0, withRiders: 0, awaiting: 0, withAdmins: 0, sent: 0, pending: 0 };
     for (const h of hubs) {
@@ -445,7 +452,8 @@ export default function StaffDashboard() {
             summary={hubMoney.summary}
             riders={hubMoney.riders}
             waiting={hubMoney.waiting}
-            onDone={(msg) => { setNotice(msg); setError(''); load(); }}
+            me={me}
+            onDone={(msg) => { if (msg) { setNotice(msg); setError(''); } load(); }}
             onError={setError}
           />
         )}

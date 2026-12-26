@@ -4,8 +4,10 @@ import { getPartnerFromToken } from '@/lib/serverAuth';
 // Client portal data from the EasyShip API, for the signed-in partner only.
 // The partner's API key never reaches the browser. Only these paths pass.
 const ALLOWED = {
-  GET: [/^dashboard$/, /^attempts$/, /^orders$/, /^orders\/filters$/, /^parcels\/[A-Za-z0-9_-]{4,40}\/details$/],
-  POST: [/^parcels\/[A-Za-z0-9_-]{4,40}\/instruction$/, /^customer-scores$/],
+  GET: [/^dashboard$/, /^attempts$/, /^orders$/, /^orders\/filters$/, /^parcels\/[A-Za-z0-9_-]{4,40}\/details$/,
+    /^payments\/(summary|invoices|ready|on-the-way|bank)$/, /^payments\/invoices\/\d+$/],
+  POST: [/^parcels\/[A-Za-z0-9_-]{4,40}\/instruction$/, /^customer-scores$/, /^payments\/early$/],
+  PUT: [/^payments\/bank$/],
 };
 
 async function forward(request, { params }, method) {
@@ -24,7 +26,7 @@ async function forward(request, { params }, method) {
     const res = await fetch(`${process.env.API_BASE_URL}/client/${path}${query}`, {
       method,
       headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json' },
-      body: method === 'POST' ? await request.text() : undefined,
+      body: method === 'GET' ? undefined : await request.text(),
       cache: 'no-store',
     });
     const data = await res.json().catch(() => ({}));
@@ -36,3 +38,4 @@ async function forward(request, { params }, method) {
 
 export const GET = (req, ctx) => forward(req, ctx, 'GET');
 export const POST = (req, ctx) => forward(req, ctx, 'POST');
+export const PUT = (req, ctx) => forward(req, ctx, 'PUT');

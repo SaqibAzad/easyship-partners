@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { onStaffChange, staffApi, staffSignOut } from '@/lib/staffAuth';
+import StaffPayouts from '@/components/StaffPayouts';
 
 // EasyShip Accounts: every hub at a glance, sign-ups waiting for approval,
 // money hub admins send to EasyShip (approve or turn down), and the team.
@@ -402,6 +403,12 @@ export default function StaffDashboard() {
         <Deposits
           deposits={deposits}
           onDone={(msg) => { setNotice(msg); setError(''); load(); }}
+          onError={setError}
+        />
+
+        <StaffPayouts
+          hubs={hubs}
+          onDone={(msg) => { setNotice(msg); setError(''); }}
           onError={setError}
         />
 

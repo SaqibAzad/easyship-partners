@@ -9,6 +9,10 @@ const ALLOWED = [
   ['GET', /^accounts\/deposits$/],
   ['GET', /^accounts\/deposits\/\d+$/],
   ['POST', /^accounts\/deposits\/\d+\/(approve|reject)$/],
+  ['GET', /^accounts\/payouts$/],
+  ['GET', /^accounts\/payouts\/(billing|\d+)$/],
+  ['POST', /^accounts\/payouts\/\d+\/paid$/],
+  ['PUT', /^accounts\/payouts\/billing\/\d+$/],
   ['GET', /^admin\/staff$/],
   ['GET', /^admin\/warehouses$/],
   ['POST', /^admin\/staff$/],
@@ -43,3 +47,4 @@ async function forward(request, { params }) {
 export const GET = forward;
 export const POST = forward;
 export const PATCH = forward;
+export const PUT = forward;

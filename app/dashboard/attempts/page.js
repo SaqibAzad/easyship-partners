@@ -119,11 +119,14 @@ function Proof({ a }) {
   );
 }
 
-// Where the parcel is now: it stays on this page after the attempt until it is finished.
+// Where the parcel is now: it stays on this page after the attempt until it is delivered.
 const NOW = {
   attempted: { text: 'Waiting for the next try', cls: 'text-amber-800 bg-amber-50 border-amber-200' },
   out_for_delivery: { text: 'Out for delivery again', cls: 'text-blue-800 bg-blue-50 border-blue-200' },
   in_transit: { text: 'Back at the hub', cls: 'text-gray-700 bg-gray-50 border-gray-200' },
+  returning: { text: 'On its way back to you', cls: 'text-rose-800 bg-rose-50 border-rose-200' },
+  returned: { text: 'Returned to you', cls: 'text-rose-800 bg-rose-50 border-rose-200' },
+  cancelled: { text: 'Cancelled', cls: 'text-gray-700 bg-gray-100 border-gray-200' },
 };
 
 function NowChip({ a }) {
@@ -192,8 +195,13 @@ function AttemptCard({ a, getToken, onSaved }) {
               {a.instruction.note && <p className="text-xs text-blue-800 mt-0.5">“{a.instruction.note}”</p>}
               <div className="flex items-center justify-between mt-1">
                 <span className="text-[11px] text-blue-700">{formatWhen(a.instruction.created_at)}</span>
-                {!open && <button onClick={() => setOpen(true)} className="text-xs font-semibold text-blue-700 hover:underline">Change</button>}
+                {!open && a.can_request !== false && <button onClick={() => setOpen(true)} className="text-xs font-semibold text-blue-700 hover:underline">Change</button>}
               </div>
+            </div>
+          ) : a.can_request === false ? (
+            <div className="rounded-xl bg-gray-50 border border-gray-200 px-3 py-2">
+              <p className="text-sm font-semibold text-gray-700">Can't be reattempted</p>
+              <p className="text-xs text-gray-500 mt-0.5">{NOW[a.stage]?.text || a.status}. Reattempts are only possible before a parcel is sent back.</p>
             </div>
           ) : (
             !open && (
@@ -225,9 +233,13 @@ function AttemptCard({ a, getToken, onSaved }) {
   );
 }
 
+const CLOSED_LIMIT = 500;
+
 export default function AttemptsPage() {
   const { getToken } = useAuth();
-  const [rows, setRows] = useState(null);
+  const [rows, setRows] = useState(null);       // a reattempt can still be asked for
+  const [closed, setClosed] = useState(null);   // going back, returned or cancelled: loaded when opened
+  const [summary, setSummary] = useState(null);
   const [error, setError] = useState(null);
   const [filter, setFilter] = useState('todo');
   const [query, setQuery] = useState('');
@@ -237,7 +249,12 @@ export default function AttemptsPage() {
 
   const load = useCallback(async () => {
     try {
-      setRows(await clientApi(getToken, 'attempts'));
+      const [open, sum] = await Promise.all([
+        clientApi(getToken, 'attempts?view=open'),
+        clientApi(getToken, 'attempts/summary').catch(() => null),
+      ]);
+      setRows(open);
+      setSummary(sum);
       setError(null);
     } catch (err) {
       setError(err.message);
@@ -246,11 +263,19 @@ export default function AttemptsPage() {
 
   useEffect(() => { load(); }, [load]);
 
+  useEffect(() => {
+    if (filter !== 'closed' || closed) return;
+    clientApi(getToken, `attempts?view=closed&limit=${CLOSED_LIMIT}`)
+      .then(setClosed)
+      .catch((err) => { setClosed([]); setError(err.message); });
+  }, [filter, closed, getToken]);
+
   const onSaved = (tid, saved) => setRows((rs) => rs.map((r) => (r.tracking_id === tid ? { ...r, instruction: saved } : r)));
 
   const todo = (rows || []).filter((r) => !r.instruction);
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const base = filter === 'todo' ? todo : rows || [];
+  const base = filter === 'todo' ? todo : filter === 'closed' ? closed || [] : rows || [];
+  const closedCount = summary?.closed ?? closed?.length;
   const reasons = useMemo(() => {
     const c = {};
     for (const r of base) {
@@ -259,7 +284,7 @@ export default function AttemptsPage() {
     }
     return Object.entries(c).sort((x, y) => y[1] - x[1]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, filter]);
+  }, [rows, closed, filter]);
   const levels = useMemo(() => {
     const c = {};
     for (const r of base) {
@@ -268,41 +293,45 @@ export default function AttemptsPage() {
     }
     return c;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, filter]);
+  }, [rows, closed, filter]);
   const shown = useMemo(
     () => sortRows(base.filter((r) => (!reason || (r.last_attempt?.reason || 'No reason given') === reason)
       && (!level || levelOf(r.trust) === level) && matches(r, words)), sort),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rows, filter, query, sort, reason, level],
+    [rows, closed, filter, query, sort, reason, level],
   );
 
   const exportCsv = () => {
     const out = [[
-      'Tracking ID', 'Order #', 'Customer', 'Phone', 'City', 'Address', 'COD (Rs)', 'Booked', 'Attempts',
+      'Tracking ID', 'Order #', 'Status now', 'Customer', 'Phone', 'City', 'Address', 'COD (Rs)', 'Booked', 'Attempts',
       'Last attempt reason', 'Last attempt at', 'Rider', 'Calls made', 'Calls answered', 'Talk time (s)',
       'Location recorded', 'Customer group', 'Customer check', 'Your instruction', 'Instruction note',
     ]];
     for (const a of shown) {
       const last = a.last_attempt;
       out.push([
-        a.tracking_id, a.order_ref || '', a.customer_name || '', a.customer_phone || '', a.city || '', a.address || '',
+        a.tracking_id, a.order_ref || '', a.status || '', a.customer_name || '', a.customer_phone || '', a.city || '', a.address || '',
         a.cod, csvDate(a.booked_at), a.attempts, last?.reason || '', csvDate(last?.at), last?.rider_name || '',
         a.calls.placed, a.calls.answered, a.calls.talk_seconds, last?.location ? 'Yes' : 'No',
         levelName(levelOf(a.trust)), shortLabel(a.trust), a.instruction?.label || '', a.instruction?.note || '',
       ]);
     }
-    downloadCsv(out, `easyship-failed-attempts${level ? `-${level}` : ''}-${todayStamp()}.csv`);
+    downloadCsv(out, `easyship-failed-delivery-attempts${filter === 'closed' ? '-sent-back' : ''}${level ? `-${level}` : ''}-${todayStamp()}.csv`);
   };
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Failed attempts</h1>
-          <p className="text-gray-500 text-sm">Every parcel with a failed attempt stays here until it is delivered or sent back, even when it is out for delivery again, so you can still ask for a reattempt.</p>
+          <h1 className="text-2xl font-bold text-gray-900">Failed delivery attempts</h1>
+          <p className="text-gray-500 text-sm">Every parcel with a failed attempt stays here until it is delivered. You can ask for a reattempt while it is attempted, back at the hub or out for delivery again.</p>
         </div>
         <div className="inline-flex bg-white border border-gray-200 rounded-xl p-1" role="group" aria-label="Show">
-          {[['todo', `Needs your answer (${todo.length})`], ['all', `All (${rows?.length || 0})`]].map(([k, label]) => (
+          {[
+            ['todo', `Needs your answer (${todo.length})`],
+            ['all', `Can be reattempted (${rows?.length || 0})`],
+            ['closed', `Sent back${closedCount != null ? ` (${closedCount})` : ''}`],
+          ].map(([k, label]) => (
             <button key={k} onClick={() => setFilter(k)} aria-pressed={filter === k}
               className={`px-3 py-1.5 text-sm font-medium rounded-lg ${filter === k ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-50'}`}>
               {label}
@@ -373,11 +402,16 @@ export default function AttemptsPage() {
       )}
 
       {error && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-xl text-sm">{error}</div>}
-      {!rows && !error && [...Array(3)].map((_, i) => <div key={i} className="h-48 bg-white border border-gray-200 rounded-2xl animate-pulse" />)}
-      {rows && shown.length === 0 && (
+      {(filter === 'closed' ? !closed : !rows) && !error && [...Array(3)].map((_, i) => <div key={i} className="h-48 bg-white border border-gray-200 rounded-2xl animate-pulse" />)}
+      {(filter === 'closed' ? closed : rows) && shown.length === 0 && (
         <div className="bg-white rounded-2xl border border-gray-200 p-10 text-center text-gray-500">
-          {query || reason || level ? 'Nothing matches.' : filter === 'todo' && rows.length ? 'You have answered every failed attempt.' : 'No failed attempts right now.'}
+          {query || reason || level ? 'Nothing matches.'
+            : filter === 'closed' ? 'No failed-attempt parcels have been sent back.'
+            : filter === 'todo' && rows.length ? 'You have answered every failed attempt.' : 'No failed attempts right now.'}
         </div>
+      )}
+      {filter === 'closed' && closed?.length >= CLOSED_LIMIT && (
+        <p className="text-xs text-gray-500">Showing the newest {CLOSED_LIMIT}. Find older ones on the Orders page.</p>
       )}
       <div className="space-y-3">
         {shown.map((a) => <AttemptCard key={a.tracking_id} a={a} getToken={getToken} onSaved={onSaved} />)}

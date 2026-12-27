@@ -3,9 +3,10 @@
 // ============================================
 // PARCEL PAGE (/dashboard/parcels/[id])
 // ============================================
-// Everything about one parcel: where it is, the customer, the cash, your
-// instructions, delivery proof (each try: location, calls, recordings) and,
-// separately, the tracking history.
+// Everything about one parcel: where it is, its whole journey (booking,
+// attempts, your requests, delivery, cash, invoice, payment), the customer,
+// the cash, your instructions and delivery proof (each try: location, calls,
+// recordings).
 // ============================================
 
 import { useCallback, useEffect, useState } from 'react';
@@ -15,6 +16,7 @@ import { clientApi, formatWhen, rupees } from '@/lib/clientApi';
 import { DeliveryProofView, TrackingHistory, useProof } from '@/components/DeliveryProof';
 import InstructionForm from '@/components/InstructionForm';
 import TrustBadge from '@/components/TrustBadge';
+import OrderJourney from '@/components/OrderJourney';
 
 const STEPS = [
   { key: 'booked', label: 'Booked' },
@@ -126,7 +128,9 @@ export default function ParcelPage({ params }) {
         </div>
       </section>
 
-      <div className="grid md:grid-cols-3 gap-6">
+      <div className={`grid gap-6 items-start ${p.journey?.length ? 'lg:grid-cols-3' : ''}`}>
+      {p.journey?.length > 0 && <div className="lg:col-span-2"><OrderJourney steps={p.journey} /></div>}
+      <div className={`grid gap-6 ${p.journey?.length ? '' : 'md:grid-cols-3'}`}>
         <section className="bg-white rounded-2xl border border-gray-200 p-5">
           <h2 className="font-semibold text-gray-900 mb-2">Customer</h2>
           <dl>
@@ -159,6 +163,7 @@ export default function ParcelPage({ params }) {
             <Row k="Notes" v={p.item.notes} />
           </dl>
         </section>
+      </div>
       </div>
 
       {(p.can_instruct || p.instructions.length > 0) && (
@@ -202,18 +207,25 @@ export default function ParcelPage({ params }) {
         </section>
       )}
 
-      <ProofAndTracking trackingId={p.tracking_id} getToken={getToken} />
+      <ProofAndTracking trackingId={p.tracking_id} getToken={getToken} withHistory={!p.journey?.length} />
     </div>
   );
 }
 
 
-// Delivery proof and tracking history, side by side, from one load.
-function ProofAndTracking({ trackingId, getToken }) {
+// Delivery proof and (without a journey) tracking history, side by side, from one load.
+function ProofAndTracking({ trackingId, getToken, withHistory = true }) {
   const { proof, error, updatedAt } = useProof(trackingId, getToken);
   if (error === 'hidden') return null;
   if (!proof) {
     return error ? <p className="text-sm text-red-600">{error}</p> : null;
+  }
+  if (!withHistory) {  // the order journey above already lists every status
+    return (
+      <section className="bg-white rounded-2xl border border-gray-200 p-5">
+        <DeliveryProofView proof={proof} getToken={getToken} updatedAt={updatedAt} />
+      </section>
+    );
   }
   return (
     <div className="grid lg:grid-cols-3 gap-6 items-start">

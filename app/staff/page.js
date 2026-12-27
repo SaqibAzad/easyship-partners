@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { onStaffChange, staffApi, staffSignOut } from '@/lib/staffAuth';
 import StaffPayouts from '@/components/StaffPayouts';
 import HubMoney from '@/components/HubMoney';
+import HubRequests from '@/components/HubRequests';
 
 // EasyShip Accounts: every hub at a glance, sign-ups waiting for approval,
 // money hub admins send to EasyShip (approve or turn down), and the team.
@@ -457,6 +458,8 @@ export default function StaffDashboard() {
             onError={setError}
           />
         )}
+
+        <HubRequests onError={setError} />
 
         {!isHub && <>
         <Deposits

@@ -4,7 +4,7 @@
 // OVERVIEW (/dashboard)
 // ============================================
 // Where the parcels booked in the period are now, delivery and return rates,
-// cities, how each customer-check group turned out, parcels by booking day and
+// delivery % by customer group (the check made at booking) and by city, and
 // why deliveries fail. Refreshes every minute.
 // ============================================
 
@@ -90,9 +90,6 @@ function DateFilter({ preset, start, end, onChange }) {
   );
 }
 
-// Outcome colours (validated as a set; yellow is below 3:1, so the chart has
-// a legend, tooltips and a table view).
-
 // Bars in "Why deliveries failed" (one hue: magnitude only).
 const REASON_BAR = '#257de0';
 
@@ -105,86 +102,6 @@ function Tile({ label, value, sub, accent }) {
       </div>
       <p className="text-2xl font-bold text-gray-900 mt-1 tabular-nums">{value}</p>
       {sub && <p className="text-xs text-gray-500 mt-0.5">{sub}</p>}
-    </div>
-  );
-}
-
-function shortDay(iso) {
-  return new Date(`${iso}T00:00:00`).toLocaleDateString('en-PK', { day: 'numeric', month: 'short' });
-}
-
-// One bar per booking day: the parcels booked that day, stacked by where they
-// are now (same colours as the split above). Finished outcomes sit on the
-// baseline so days compare easily; this order was validated as an adjacent set.
-const STACK = ['delivered', 'returned', 'cancelled', 'attempted', 'out_for_delivery', 'in_transit'];
-
-function OutcomeChart({ trend }) {
-  const [hover, setHover] = useState(null);
-  const W = 720, H = 220, L = 36, B = 24, T = 8;
-  const max = Math.max(4, ...trend.map((d) => d.booked));
-  const step = (W - L) / Math.max(trend.length, 1);
-  const bw = Math.max(1, Math.min(28, step - (step > 6 ? 4 : 1)));
-  const y = (v) => T + (H - T - B) * (1 - v / max);
-  const ticks = [0, Math.round(max / 2), max];
-  const every = Math.ceil(trend.length / 8);
-  const seg = (k) => SPLIT.find((s) => s.key === k);
-
-  return (
-    <div className="relative">
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" role="img"
-        aria-label="Parcels booked each day, split by where they are now">
-        {ticks.map((t) => (
-          <g key={t}>
-            <line x1={L} x2={W} y1={y(t)} y2={y(t)} stroke="#e5e7eb" strokeWidth="1" />
-            <text x={L - 6} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#6b7280">{t}</text>
-          </g>
-        ))}
-        {trend.map((d, i) => {
-          const x = L + i * step + (step - bw) / 2;
-          let base = 0;
-          const segs = STACK.map((k) => {
-            const v = d[k] || 0;
-            const top = base + v;
-            const r = v > 0 ? (
-              <rect key={k} x={x} width={bw} y={y(top) + (base > 0 ? 1 : 0)}
-                height={Math.max(0, y(base) - y(top) - (base > 0 ? 2 : 0))} rx="2" fill={seg(k).color}
-                opacity={hover != null && hover !== i ? 0.55 : 1} />
-            ) : null;
-            base = top;
-            return r;
-          });
-          return (
-            <g key={d.day}>
-              {segs}
-              {i % every === 0 && (
-                <text x={x + bw / 2} y={H - 6} textAnchor="middle" fontSize="11" fill="#6b7280">{shortDay(d.day)}</text>
-              )}
-              <rect x={L + i * step} y={0} width={step} height={H - B} fill="transparent"
-                onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} />
-            </g>
-          );
-        })}
-      </svg>
-      {hover != null && trend[hover] && (
-        <div className="absolute top-0 pointer-events-none bg-slate-900 text-white text-xs rounded-lg px-3 py-2 shadow-lg"
-          style={{ left: `${Math.min(78, (100 * (hover + 0.5)) / trend.length)}%` }}>
-          <p className="font-semibold mb-1">Booked {shortDay(trend[hover].day)}: {trend[hover].booked}</p>
-          {[...STACK].reverse().filter((k) => trend[hover][k] > 0).map((k) => (
-            <p key={k} className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-sm" style={{ background: seg(k).color }} aria-hidden="true" />
-              {seg(k).label}: {trend[hover][k]}
-            </p>
-          ))}
-        </div>
-      )}
-      <div className="flex flex-wrap gap-4 mt-2 text-xs text-gray-600">
-        {SPLIT.map((s) => (
-          <span key={s.key} className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-sm" style={{ background: s.color }} aria-hidden="true" />
-            {s.label}
-          </span>
-        ))}
-      </div>
     </div>
   );
 }
@@ -238,9 +155,12 @@ function StatusSplit({ w }) {
   );
 }
 
-// How the client's own parcels turned out, by the customer check they got.
-// Totals per group only: never a single customer's history.
-function CustomerCheck({ oc }) {
+// Delivery % of the client's own orders in the period, by the customer check
+// each order got when it was booked. Totals per group only: never a single
+// customer's history.
+const BAR = { green: 'bg-emerald-500', new: 'bg-gray-400', amber: 'bg-amber-500', red: 'bg-red-500' };
+
+function CustomerCheck({ oc, overall }) {
   const rate = (l) => {
     const done = l.delivered + l.returned;
     return done ? Math.round((1000 * l.delivered) / done) / 10 : null;
@@ -248,51 +168,52 @@ function CustomerCheck({ oc }) {
   const rows = CHECK_LEVELS.map((l) => ({ ...l, ...(oc.levels[l.key] || { booked: 0, delivered: 0, returned: 0, open: 0 }) }));
   return (
     <section className="bg-white rounded-2xl border border-gray-200 p-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+      <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
         <div>
-          <h2 className="font-semibold text-gray-900">Customer check</h2>
-          <p className="text-xs text-gray-500">
-            Each order is checked against the customer&apos;s delivery history across EasyShip. How your orders in this period turned out, by group.
+          <h2 className="font-semibold text-gray-900">Delivery % by customer</h2>
+          <p className="text-xs text-gray-500 max-w-2xl">
+            Every order gets a customer check when it is booked, from the customer&apos;s delivery history across EasyShip.
+            This is how your orders in this period turned out for each group.
           </p>
         </div>
+        {overall != null && (
+          <p className="text-sm text-gray-600">All your orders: <span className="font-bold text-gray-900 tabular-nums">{overall}%</span></p>
+        )}
       </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-gray-500 text-xs">
-              <th className="pb-2 font-medium">Customer</th><th className="pb-2 font-medium text-right">Booked</th>
-              <th className="pb-2 font-medium text-right">Delivered</th><th className="pb-2 font-medium text-right">Returned</th>
-              <th className="pb-2 font-medium text-right">Open</th><th className="pb-2 font-medium text-right">Success</th>
-              <th className="pb-2" />
-            </tr>
-          </thead>
-          <tbody className="tabular-nums">
-            {rows.map((l) => (
-              <tr key={l.key} className="border-t border-gray-100">
-                <td className="py-2">
-                  <span className="inline-flex items-center gap-2 font-medium text-gray-900">
-                    <span className={`w-2.5 h-2.5 rounded-full ${l.dot}`} aria-hidden="true" />{l.label}
-                  </span>
-                  <span className="block text-xs text-gray-500 font-normal">{l.hint}</span>
-                </td>
-                <td className="py-2 text-right">{l.booked.toLocaleString()}</td>
-                <td className="py-2 text-right">{l.delivered.toLocaleString()}</td>
-                <td className="py-2 text-right">{l.returned.toLocaleString()}</td>
-                <td className="py-2 text-right">{l.open.toLocaleString()}</td>
-                <td className="py-2 text-right font-semibold"><Rate value={rate(l)} /></td>
-                <td className="py-2 text-right whitespace-nowrap">
-                  {l.booked > 0 && (
-                    <Link href={`/dashboard/orders?flag=${l.key}`} className="text-blue-600 text-xs font-medium hover:underline">
-                      View orders →
-                    </Link>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {rows.map((l) => {
+          const r = rate(l);
+          const done = l.delivered + l.returned;
+          const diff = r != null && overall != null ? Math.round(r - overall) : null;
+          return (
+            <div key={l.key} className="rounded-xl border border-gray-200 p-4 flex flex-col">
+              <p className="inline-flex items-center gap-2 text-sm font-medium text-gray-900">
+                <span className={`w-2.5 h-2.5 rounded-full ${l.dot}`} aria-hidden="true" />{l.label}
+              </p>
+              <p className="text-3xl font-bold text-gray-900 mt-2 tabular-nums"><Rate value={r} /></p>
+              <div className="h-2 bg-gray-100 rounded-full mt-2" role="img" aria-label={r == null ? 'No finished orders' : `${r}% delivered`}>
+                {r != null && <div className={`h-2 rounded-full ${BAR[l.key]}`} style={{ width: `${r}%` }} />}
+              </div>
+              <p className="text-xs text-gray-500 mt-2">
+                {diff == null ? 'No finished orders yet'
+                  : diff === 0 ? 'Same as all your orders'
+                  : `${Math.abs(diff)} point${Math.abs(diff) === 1 ? '' : 's'} ${diff > 0 ? 'above' : 'below'} all your orders`}
+                {done > 0 && done < 10 ? ' · few orders' : ''}
+              </p>
+              <p className="text-xs text-gray-500 tabular-nums mt-1">
+                {l.booked.toLocaleString()} booked · {l.delivered.toLocaleString()} delivered · {l.returned.toLocaleString()} returned · {l.open.toLocaleString()} open
+              </p>
+              <p className="text-xs text-gray-400 mt-1 flex-1">{l.hint}</p>
+              {l.booked > 0 && (
+                <Link href={`/dashboard/orders?flag=${l.key}`} className="text-blue-600 text-xs font-medium hover:underline mt-2">
+                  View orders →
+                </Link>
+              )}
+            </div>
+          );
+        })}
       </div>
-      <p className="text-xs text-gray-500 mt-2">Success is delivered out of delivered and returned. Open orders are still on their way.</p>
+      <p className="text-xs text-gray-500 mt-3">Delivery % is delivered out of delivered and returned, the same as By city. Open orders are still on their way.</p>
     </section>
   );
 }
@@ -310,7 +231,6 @@ export default function OverviewPage() {
   });
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
-  const [showTable, setShowTable] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -386,38 +306,7 @@ export default function OverviewPage() {
             </p>
           </section>
 
-          {data.order_checks?.checked > 0 && <CustomerCheck oc={data.order_checks} />}
-
-          <section className="bg-white rounded-2xl border border-gray-200 p-5">
-            <div className="flex items-center justify-between mb-3">
-              <div>
-                <h2 className="font-semibold text-gray-900">Day by day</h2>
-                <p className="text-xs text-gray-500">Parcels booked each day, and where they are now</p>
-              </div>
-              <button onClick={() => setShowTable((s) => !s)} className="text-sm text-blue-600 font-medium hover:underline">
-                {showTable ? 'Show chart' : 'Show as table'}
-              </button>
-            </div>
-            {showTable ? (
-              <div className="overflow-x-auto max-h-80">
-                <table className="w-full text-sm">
-                  <thead className="bg-gray-50 sticky top-0">
-                    <tr>{['Booked on', 'Booked', ...SPLIT.map((x) => x.label)].map((h) => <th key={h} className="text-left p-2 font-semibold text-gray-700">{h}</th>)}</tr>
-                  </thead>
-                  <tbody>
-                    {[...data.trend].reverse().map((d) => (
-                      <tr key={d.day} className="border-t border-gray-100 tabular-nums">
-                        <td className="p-2">{shortDay(d.day)}</td><td className="p-2 font-semibold">{d.booked}</td>
-                        {SPLIT.map((x) => <td key={x.key} className="p-2">{d[x.key] ?? 0}</td>)}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <OutcomeChart trend={data.trend} />
-            )}
-          </section>
+          {data.order_checks?.checked > 0 && <CustomerCheck oc={data.order_checks} overall={data.delivery_rate} />}
 
           <div className="grid lg:grid-cols-2 gap-6">
             <section className="bg-white rounded-2xl border border-gray-200 p-5">
@@ -428,7 +317,7 @@ export default function OverviewPage() {
                     <tr className="text-left text-gray-500 text-xs">
                       <th className="pb-2 font-medium">City</th><th className="pb-2 font-medium text-right">Booked</th>
                       <th className="pb-2 font-medium text-right">Delivered</th><th className="pb-2 font-medium text-right">Returned</th>
-                      <th className="pb-2 font-medium text-right">Open</th><th className="pb-2 font-medium text-right">Success</th>
+                      <th className="pb-2 font-medium text-right">Open</th><th className="pb-2 font-medium text-right">Delivery %</th>
                     </tr>
                   </thead>
                   <tbody className="tabular-nums">

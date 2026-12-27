@@ -92,11 +92,17 @@ function badgeIcon(text) {
   return ICON.info;
 }
 
+// Proof that is missing is not shown (riders are still starting to log calls
+// and location); only what was recorded: calls, location, recordings.
+const MISSING = new Set(['No call made', "Rider's location was off", 'Location not recorded']);
+
 function Proof({ a }) {
   const last = a.last_attempt;
+  const badges = a.badges.filter((b) => !MISSING.has(b.text));
+  if (!badges.length) return null;
   return (
     <div className="flex flex-wrap gap-1.5">
-      {a.badges.map((b) => {
+      {badges.map((b) => {
         const text = b.text === 'Spoke to customer' && a.calls.talk_seconds ? `Spoke to customer · ${talk(a.calls.talk_seconds)}` : b.text;
         const cls = `inline-flex items-center gap-1 text-xs font-medium border px-2 py-1 rounded-lg ${BADGE[b.tone] || BADGE.neutral}`;
         const inner = (

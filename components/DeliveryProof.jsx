@@ -273,25 +273,21 @@ function RunCard({ run, getToken }) {
         </span>
       </div>
       {reason && <p className="text-sm text-gray-700 mt-1">Reason: {reason}</p>}
-      {o && (
+      {o?.location && (
         <>
           <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mt-3">
             Where it was marked {delivered ? 'delivered' : returned ? 'returned' : 'attempted'}
           </p>
-          {o.location || o.location_note ? (
-            <LocationBlock location={o.location} note={o.location_note} />
-          ) : (
-            <p className="text-xs text-gray-400 mt-1">No location (sent before location proof began)</p>
-          )}
+          <LocationBlock location={o.location} note={o.location_note} />
         </>
       )}
-      <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mt-3">
-        Calls to the customer{run.calls.length ? ` (${run.calls.length})` : ''}
-      </p>
-      {run.calls.length === 0 ? (
-        <p className="text-xs text-gray-400 mt-1">No calls recorded in this run</p>
-      ) : (
-        <div className="mt-1">{run.calls.map((c) => <CallRow key={c.ref} call={c} getToken={getToken} />)}</div>
+      {run.calls.length > 0 && (
+        <>
+          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mt-3">
+            Calls to the customer ({run.calls.length})
+          </p>
+          <div className="mt-1">{run.calls.map((c) => <CallRow key={c.ref} call={c} getToken={getToken} />)}</div>
+        </>
       )}
     </div>
   );

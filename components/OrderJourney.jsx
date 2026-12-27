@@ -56,7 +56,7 @@ export default function OrderJourney({ steps }) {
                 {s.detail && <p className="text-sm text-gray-600 break-words">{s.detail}</p>}
                 <p className="text-xs text-gray-400 mt-0.5">
                   {s.at ? formatWhen(s.at) : 'Not yet'}
-                  {s.kind === 'attempted' && s.located != null && (s.located ? ' · rider location recorded' : ' · location not recorded')}
+                  {s.kind === 'attempted' && s.located && ' · rider location recorded'}
                   {s.invoice_id && (
                     <> · <Link href="/dashboard/payments?tab=invoices" className="text-blue-600 hover:underline">See invoices</Link></>
                   )}

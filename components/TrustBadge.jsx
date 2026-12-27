@@ -18,6 +18,25 @@ const SHORT = {
   new: 'New customer', unknown: 'Check number',
 };
 
+// The four groups a client filters and sorts by, best first. Each always shows
+// its name, so the colour is never the only cue.
+export const CHECK_LEVELS = [
+  { key: 'green', label: 'Good history', hint: 'Usually accept their parcels', dot: 'bg-emerald-500' },
+  { key: 'new', label: 'New customers', hint: 'No delivery history yet', dot: 'bg-gray-400' },
+  { key: 'amber', label: 'Check first', hint: 'Refused before, or the address needs a house number', dot: 'bg-amber-500' },
+  { key: 'red', label: 'Often refuse', hint: 'Call to confirm or ask for advance payment', dot: 'bg-red-500' },
+];
+const RANK = { trusted: 0, good: 1, new: 2, check: 3, unknown: 3, caution: 4, risky: 5 };
+const LEVEL_OF = { trusted: 'green', good: 'green', new: 'new', check: 'amber', caution: 'amber', unknown: 'amber', risky: 'red' };
+
+// The group a check belongs to ('' when there is none).
+export const levelOf = (trust) => (trust ? trust.level || LEVEL_OF[trust.label] || 'new' : '');
+// 0 for the best customer up to 5 for the riskiest; 6 when unknown.
+export const rankOf = (trust) => (trust && trust.label in RANK ? RANK[trust.label] : 6);
+export const levelName = (key) => CHECK_LEVELS.find((l) => l.key === key)?.label || '';
+// The badge's short wording, for CSVs.
+export const shortLabel = (trust) => (trust ? SHORT[trust.label] || trust.label : '');
+
 export default function TrustBadge({ trust, full = false }) {
   if (!trust) return null;
   const tone = TONES[trust.tone] || TONES.neutral;

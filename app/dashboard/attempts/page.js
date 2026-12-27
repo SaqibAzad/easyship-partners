@@ -5,14 +5,16 @@
 // ============================================
 // Parcels the rider could not deliver. Each card: the parcel and customer,
 // what happened (reason, rider, call and location proof), and the client's
-// answer. Filter by reason, search, sort.
+// answer. Filter by reason and customer, search, sort (best customers first
+// to save the orders most likely to be accepted), download as a CSV.
 // ============================================
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { clientApi, formatWhen, rupees } from '@/lib/clientApi';
-import TrustBadge from '@/components/TrustBadge';
+import TrustBadge, { CHECK_LEVELS, levelOf, rankOf, levelName, shortLabel } from '@/components/TrustBadge';
+import { downloadCsv, todayStamp, csvDate } from '@/lib/csv';
 import InstructionForm from '@/components/InstructionForm';
 
 const BADGE = {
@@ -29,6 +31,8 @@ function talk(seconds) {
 
 const SORTS = [
   ['attempt_desc', 'Latest attempt first'],
+  ['customer_best', 'Best customers first'],
+  ['customer_risky', 'Riskiest customers first'],
   ['attempt_asc', 'Oldest attempt first'],
   ['booked_desc', 'Newest booking first'],
   ['booked_asc', 'Oldest booking first'],
@@ -38,6 +42,7 @@ const SORTS = [
 ];
 
 const time = (v) => (v ? new Date(v).getTime() : 0);
+const riskRank = (t) => (rankOf(t) === 6 ? -1 : rankOf(t));
 
 function sortRows(rows, key) {
   const by = {
@@ -48,6 +53,9 @@ function sortRows(rows, key) {
     value_desc: (a, b) => b.cod - a.cod,
     value_asc: (a, b) => a.cod - b.cod,
     attempts_desc: (a, b) => b.attempts - a.attempts || time(b.last_attempt?.at) - time(a.last_attempt?.at),
+    customer_best: (a, b) => rankOf(a.trust) - rankOf(b.trust) || time(b.last_attempt?.at) - time(a.last_attempt?.at),
+    // Riskiest first; parcels without a check go last.
+    customer_risky: (a, b) => riskRank(b.trust) - riskRank(a.trust) || time(b.last_attempt?.at) - time(a.last_attempt?.at),
   }[key];
   return [...rows].sort(by);
 }
@@ -206,6 +214,7 @@ export default function AttemptsPage() {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('attempt_desc');
   const [reason, setReason] = useState('');
+  const [level, setLevel] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -232,11 +241,39 @@ export default function AttemptsPage() {
     return Object.entries(c).sort((x, y) => y[1] - x[1]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, filter]);
-  const shown = useMemo(
-    () => sortRows(base.filter((r) => (!reason || (r.last_attempt?.reason || 'No reason given') === reason) && matches(r, words)), sort),
+  const levels = useMemo(() => {
+    const c = {};
+    for (const r of base) {
+      const k = levelOf(r.trust);
+      if (k) c[k] = (c[k] || 0) + 1;
+    }
+    return c;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rows, filter, query, sort, reason],
+  }, [rows, filter]);
+  const shown = useMemo(
+    () => sortRows(base.filter((r) => (!reason || (r.last_attempt?.reason || 'No reason given') === reason)
+      && (!level || levelOf(r.trust) === level) && matches(r, words)), sort),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rows, filter, query, sort, reason, level],
   );
+
+  const exportCsv = () => {
+    const out = [[
+      'Tracking ID', 'Order #', 'Customer', 'Phone', 'City', 'Address', 'COD (Rs)', 'Booked', 'Attempts',
+      'Last attempt reason', 'Last attempt at', 'Rider', 'Calls made', 'Calls answered', 'Talk time (s)',
+      'Location recorded', 'Customer group', 'Customer check', 'Your instruction', 'Instruction note',
+    ]];
+    for (const a of shown) {
+      const last = a.last_attempt;
+      out.push([
+        a.tracking_id, a.order_ref || '', a.customer_name || '', a.customer_phone || '', a.city || '', a.address || '',
+        a.cod, csvDate(a.booked_at), a.attempts, last?.reason || '', csvDate(last?.at), last?.rider_name || '',
+        a.calls.placed, a.calls.answered, a.calls.talk_seconds, last?.location ? 'Yes' : 'No',
+        levelName(levelOf(a.trust)), shortLabel(a.trust), a.instruction?.label || '', a.instruction?.note || '',
+      ]);
+    }
+    downloadCsv(out, `easyship-failed-attempts${level ? `-${level}` : ''}-${todayStamp()}.csv`);
+  };
 
   return (
     <div className="space-y-5">
@@ -265,6 +302,14 @@ export default function AttemptsPage() {
             placeholder="Search tracking ID, order #, name, phone, address, city, reason, rider"
             className="w-full pl-9 pr-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20" />
         </label>
+        <button onClick={exportCsv} disabled={!shown.length}
+          className="px-4 py-2.5 bg-white border border-gray-200 text-gray-800 text-sm font-medium rounded-xl hover:bg-gray-50 inline-flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+          title="Download the attempts shown below">
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          Download CSV
+        </button>
         <label className="flex items-center gap-2 text-sm text-gray-600">
           Sort by
           <select value={sort} onChange={(e) => setSort(e.target.value)}
@@ -273,6 +318,23 @@ export default function AttemptsPage() {
           </select>
         </label>
       </div>
+      {Object.keys(levels).length > 0 && (
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Customer">
+          <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide mr-1">Customer</span>
+          {[{ key: '', label: 'All customers' }, ...CHECK_LEVELS.filter((l) => levels[l.key])].map((l) => {
+            const on = level === l.key;
+            const n = l.key ? levels[l.key] : base.length;
+            return (
+              <button key={l.key || 'all'} onClick={() => setLevel(l.key)} aria-pressed={on} title={l.hint || ''}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-full border transition-colors ${on
+                  ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-gray-200 text-gray-700 hover:border-gray-400'}`}>
+                {l.dot && <span className={`w-2 h-2 rounded-full ${l.dot}`} aria-hidden="true" />}
+                {l.label} <span className={`tabular-nums ${on ? 'text-white/70' : 'text-gray-400'}`}>{n}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
       {reasons.length > 1 && (
         <div className="flex flex-wrap gap-2" role="group" aria-label="Reason">
           {[['', 'All reasons', base.length], ...reasons.map(([k, n]) => [k, k, n])].map(([k, label, n]) => (
@@ -295,7 +357,7 @@ export default function AttemptsPage() {
       {!rows && !error && [...Array(3)].map((_, i) => <div key={i} className="h-48 bg-white border border-gray-200 rounded-2xl animate-pulse" />)}
       {rows && shown.length === 0 && (
         <div className="bg-white rounded-2xl border border-gray-200 p-10 text-center text-gray-500">
-          {query || reason ? 'Nothing matches.' : filter === 'todo' && rows.length ? 'You have answered every failed attempt.' : 'No failed attempts right now.'}
+          {query || reason || level ? 'Nothing matches.' : filter === 'todo' && rows.length ? 'You have answered every failed attempt.' : 'No failed attempts right now.'}
         </div>
       )}
       <div className="space-y-3">

@@ -4,13 +4,15 @@
 // OVERVIEW (/dashboard)
 // ============================================
 // Where the parcels booked in the period are now, delivery and return rates,
-// cities, parcels by booking day and why deliveries fail. Refreshes every minute.
+// cities, how each customer-check group turned out, parcels by booking day and
+// why deliveries fail. Refreshes every minute.
 // ============================================
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { clientApi, rupees } from '@/lib/clientApi';
+import { CHECK_LEVELS } from '@/components/TrustBadge';
 
 const REFRESH_MS = 60000;
 
@@ -90,6 +92,9 @@ function DateFilter({ preset, start, end, onChange }) {
 
 // Outcome colours (validated as a set; yellow is below 3:1, so the chart has
 // a legend, tooltips and a table view).
+
+// Bars in "Why deliveries failed" (one hue: magnitude only).
+const REASON_BAR = '#257de0';
 
 function Tile({ label, value, sub, accent }) {
   return (
@@ -233,6 +238,65 @@ function StatusSplit({ w }) {
   );
 }
 
+// How the client's own parcels turned out, by the customer check they got.
+// Totals per group only: never a single customer's history.
+function CustomerCheck({ oc }) {
+  const rate = (l) => {
+    const done = l.delivered + l.returned;
+    return done ? Math.round((1000 * l.delivered) / done) / 10 : null;
+  };
+  const rows = CHECK_LEVELS.map((l) => ({ ...l, ...(oc.levels[l.key] || { booked: 0, delivered: 0, returned: 0, open: 0 }) }));
+  return (
+    <section className="bg-white rounded-2xl border border-gray-200 p-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+        <div>
+          <h2 className="font-semibold text-gray-900">Customer check</h2>
+          <p className="text-xs text-gray-500">
+            Each order is checked against the customer&apos;s delivery history across EasyShip. How your orders in this period turned out, by group.
+          </p>
+        </div>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-gray-500 text-xs">
+              <th className="pb-2 font-medium">Customer</th><th className="pb-2 font-medium text-right">Booked</th>
+              <th className="pb-2 font-medium text-right">Delivered</th><th className="pb-2 font-medium text-right">Returned</th>
+              <th className="pb-2 font-medium text-right">Open</th><th className="pb-2 font-medium text-right">Success</th>
+              <th className="pb-2" />
+            </tr>
+          </thead>
+          <tbody className="tabular-nums">
+            {rows.map((l) => (
+              <tr key={l.key} className="border-t border-gray-100">
+                <td className="py-2">
+                  <span className="inline-flex items-center gap-2 font-medium text-gray-900">
+                    <span className={`w-2.5 h-2.5 rounded-full ${l.dot}`} aria-hidden="true" />{l.label}
+                  </span>
+                  <span className="block text-xs text-gray-500 font-normal">{l.hint}</span>
+                </td>
+                <td className="py-2 text-right">{l.booked.toLocaleString()}</td>
+                <td className="py-2 text-right">{l.delivered.toLocaleString()}</td>
+                <td className="py-2 text-right">{l.returned.toLocaleString()}</td>
+                <td className="py-2 text-right">{l.open.toLocaleString()}</td>
+                <td className="py-2 text-right font-semibold"><Rate value={rate(l)} /></td>
+                <td className="py-2 text-right whitespace-nowrap">
+                  {l.booked > 0 && (
+                    <Link href={`/dashboard/orders?flag=${l.key}`} className="text-blue-600 text-xs font-medium hover:underline">
+                      View orders →
+                    </Link>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-gray-500 mt-2">Success is delivered out of delivered and returned. Open orders are still on their way.</p>
+    </section>
+  );
+}
+
 function Rate({ value }) {
   if (value == null) return <span className="text-gray-400">—</span>;
   return <span className="tabular-nums">{value}%</span>;
@@ -322,6 +386,8 @@ export default function OverviewPage() {
             </p>
           </section>
 
+          {data.order_checks?.checked > 0 && <CustomerCheck oc={data.order_checks} />}
+
           <section className="bg-white rounded-2xl border border-gray-200 p-5">
             <div className="flex items-center justify-between mb-3">
               <div>
@@ -390,7 +456,7 @@ export default function OverviewPage() {
                         <span className="font-semibold text-gray-900 tabular-nums">{r.count}</span>
                       </div>
                       <div className="h-2 bg-gray-100 rounded-full">
-                        <div className="h-2 rounded-full" style={{ width: `${(100 * r.count) / maxReason}%`, background: C.booked }} />
+                        <div className="h-2 rounded-full" style={{ width: `${(100 * r.count) / maxReason}%`, background: REASON_BAR }} />
                       </div>
                     </li>
                   ))}

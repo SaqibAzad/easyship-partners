@@ -3,19 +3,29 @@
 // ============================================
 // ORDERS PAGE
 // ============================================
-// Every parcel the partner booked, newest first. Search any detail, filter by
-// the actual status, the latest attempt's reason, or parcels that have
-// delivery proof (rider location, calls, recordings), which opens inline.
+// Every parcel the partner booked. Search any detail, filter by the actual
+// status, the latest attempt's reason, the customer check, or parcels that
+// have delivery proof (rider location, calls, recordings), which opens
+// inline. Sort by date or by customer, and download what matches as a CSV.
 // ============================================
 
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
-import TrustBadge, { useTrustScores } from '@/components/TrustBadge';
+import TrustBadge, { useTrustScores, CHECK_LEVELS, levelName, shortLabel } from '@/components/TrustBadge';
 import DeliveryProof from '@/components/DeliveryProof';
 import { clientApi, rupees, formatWhen } from '@/lib/clientApi';
+import { downloadCsv, todayStamp, csvDate } from '@/lib/csv';
 
 const PAGE_SIZE = 20;
+const EXPORT_MAX = 20000;
+
+const SORTS = [
+  ['newest', 'Newest first'],
+  ['oldest', 'Oldest first'],
+  ['best', 'Best customers first'],
+  ['risky', 'Riskiest customers first'],
+];
 
 const formatDate = (dateStr) =>
   dateStr ? new Date(dateStr).toLocaleDateString('en-PK', { day: 'numeric', month: 'short', year: 'numeric' }) : '-';
@@ -75,10 +85,27 @@ export default function OrdersPage() {
   const [status, setStatus] = useState('');
   const [reason, setReason] = useState('');
   const [proofOnly, setProofOnly] = useState(false);
-  const [filters, setFilters] = useState({ statuses: [], reasons: [] });
+  const [flag, setFlag] = useState('');
+  const [sort, setSort] = useState('newest');
+  const [ready, setReady] = useState(false);
+  const [filters, setFilters] = useState({ statuses: [], reasons: [], flags: [] });
   const [open, setOpen] = useState(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportNote, setExportNote] = useState('');
 
-  const filtered = Boolean(search || status || reason || proofOnly);
+  const filtered = Boolean(search || status || reason || proofOnly || flag);
+
+  // Links from the Overview open this page already filtered, e.g. ?flag=red.
+  useEffect(() => {
+    const qs = new URLSearchParams(window.location.search);
+    const f = qs.get('flag');
+    if (f && CHECK_LEVELS.some((l) => l.key === f)) setFlag(f);
+    const so = qs.get('sort');
+    if (so && SORTS.some(([k]) => k === so)) setSort(so);
+    const st = qs.get('status');
+    if (st) setStatus(st);
+    setReady(true);
+  }, []);
 
   useEffect(() => {
     const t = setTimeout(() => setSearch(query.trim()), 350);
@@ -89,14 +116,23 @@ export default function OrdersPage() {
     clientApi(getToken, 'orders/filters').then(setFilters).catch(() => {});
   }, [getToken]);
 
-  const fetchOrders = useCallback(async (pageNum = 1) => {
-    setLoading(true);
-    setError(null);
-    const qs = new URLSearchParams({ page: String(pageNum), page_size: String(PAGE_SIZE) });
+  const filterQuery = useCallback(() => {
+    const qs = new URLSearchParams();
     if (search) qs.set('q', search);
     if (status) qs.set('status', status);
     if (reason) qs.set('reason', reason);
     if (proofOnly) qs.set('proof', 'true');
+    if (flag) qs.set('flag', flag);
+    if (sort !== 'newest') qs.set('sort', sort);
+    return qs;
+  }, [search, status, reason, proofOnly, flag, sort]);
+
+  const fetchOrders = useCallback(async (pageNum = 1) => {
+    setLoading(true);
+    setError(null);
+    const qs = filterQuery();
+    qs.set('page', String(pageNum));
+    qs.set('page_size', String(PAGE_SIZE));
     try {
       const data = await clientApi(getToken, `orders?${qs}`);
       setOrders(data.data || []);
@@ -108,13 +144,15 @@ export default function OrdersPage() {
       setError(err.message);
     }
     setLoading(false);
-  }, [getToken, search, status, reason, proofOnly]);
+  }, [getToken, filterQuery]);
 
   useEffect(() => {
-    fetchOrders(1);
-  }, [fetchOrders]);
+    if (ready) fetchOrders(1);
+  }, [fetchOrders, ready]);
 
-  const trust = useTrustScores(getToken, orders.map((o) => o.customer_phone));
+  // Orders checked when booked carry their label; the rest are looked up live.
+  const trust = useTrustScores(getToken, orders.filter((o) => !o.check).map((o) => o.customer_phone));
+  const checkOf = (o) => o.check || trust[o.customer_phone];
 
   const clear = () => {
     setQuery('');
@@ -122,6 +160,51 @@ export default function OrdersPage() {
     setStatus('');
     setReason('');
     setProofOnly(false);
+    setFlag('');
+  };
+
+  const flagCount = (key) => filters.flags?.find((f) => f.level === key)?.count;
+
+  const exportCsv = async () => {
+    setExporting(true);
+    setExportNote('');
+    try {
+      // The API sends up to 3,000 rows a call; fetch pages until done (max 20,000).
+      const got = [];
+      let total = 0;
+      for (let offset = 0; offset < EXPORT_MAX; offset += 3000) {
+        const qs = filterQuery();
+        qs.set('offset', String(offset));
+        const part = await clientApi(getToken, `orders/export?${qs}`);
+        total = part.total;
+        got.push(...part.rows);
+        setExportNote(total > 3000 ? `Preparing ${Math.min(got.length, total).toLocaleString()} of ${Math.min(total, EXPORT_MAX).toLocaleString()} orders…` : '');
+        if (!part.more) break;
+      }
+      const data = { rows: got.slice(0, EXPORT_MAX), total };
+      const rows = [[
+        'Tracking ID', 'Order #', 'Booked', 'Customer', 'Phone', 'City', 'Area', 'Address', 'Product', 'Quantity',
+        'COD (Rs)', 'Prepaid', 'Status', 'Last attempt reason', 'Last attempt at', 'Customer group', 'Customer check', 'Why',
+      ]];
+      for (const r of data.rows) {
+        const c = r.customer_check;
+        rows.push([
+          r.tracking_id, r.order_ref || '', csvDate(r.booked_at), r.customer_name || '', r.customer_phone || '',
+          r.city || '', r.area || '', r.address || '', r.product || '', r.quantity ?? '',
+          r.cod, r.prepaid ? 'Yes' : 'No', r.status || '', r.last_attempt_reason || '', csvDate(r.last_attempt_at),
+          c ? levelName(c.level) : '', c ? shortLabel(c) : '', c ? c.reasons.join('; ') : '',
+        ]);
+      }
+      const tag = flag ? `-${flag}` : '';
+      downloadCsv(rows, `easyship-orders${tag}-${todayStamp()}.csv`);
+      setExportNote('');
+      if (data.total > data.rows.length) {
+        setExportNote(`Downloaded the first ${data.rows.length.toLocaleString()} of ${data.total.toLocaleString()} orders. Narrow the filters to get the rest.`);
+      }
+    } catch (err) {
+      setExportNote(`Could not download: ${err.message}`);
+    }
+    setExporting(false);
   };
 
   const select = 'px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-blue-500 max-w-[16rem]';
@@ -145,6 +228,18 @@ export default function OrdersPage() {
               <div className="text-xs text-gray-500 uppercase tracking-wide">Page</div>
             </div>
           </div>
+          <div className="flex gap-2">
+          <button
+            onClick={exportCsv}
+            disabled={exporting || total === 0}
+            className="px-4 py-2 bg-white border border-gray-200 text-gray-800 font-medium rounded-xl hover:bg-gray-50 transition-all flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            title="Download every order that matches the filters"
+          >
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            {exporting ? 'Preparing…' : 'Download CSV'}
+          </button>
           <button
             onClick={() => fetchOrders(page)}
             className="px-4 py-2 bg-blue-500 text-white font-medium rounded-xl hover:bg-blue-600 transition-all flex items-center gap-2"
@@ -154,6 +249,26 @@ export default function OrdersPage() {
             </svg>
             Refresh
           </button>
+          </div>
+        </div>
+        {exportNote && <p className="text-sm text-gray-600 -mt-2 mb-4" role="status">{exportNote}</p>}
+
+        {/* Customer check: one tap filters by the customer's delivery history */}
+        <div className="flex flex-wrap items-center gap-2 mb-4" role="group" aria-label="Customer">
+          <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide mr-1">Customer</span>
+          {[{ key: '', label: 'All customers' }, ...CHECK_LEVELS].map((l) => {
+            const n = l.key ? flagCount(l.key) : null;
+            const on = flag === l.key;
+            return (
+              <button key={l.key || 'all'} onClick={() => setFlag(l.key)} aria-pressed={on} title={l.hint || ''}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-full border transition-colors ${on
+                  ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-gray-200 text-gray-700 hover:border-gray-400'}`}>
+                {l.dot && <span className={`w-2 h-2 rounded-full ${l.dot}`} aria-hidden="true" />}
+                {l.label}
+                {n != null && <span className={`tabular-nums ${on ? 'text-white/70' : 'text-gray-400'}`}>{n.toLocaleString()}</span>}
+              </button>
+            );
+          })}
         </div>
 
         {/* Search and filters */}
@@ -180,6 +295,10 @@ export default function OrdersPage() {
             {filters.reasons.map((r) => (
               <option key={r.reason} value={r.reason}>{r.reason} ({r.count.toLocaleString()})</option>
             ))}
+          </select>
+          <label className="sr-only" htmlFor="f-sort">Sort</label>
+          <select id="f-sort" value={sort} onChange={(e) => setSort(e.target.value)} className={select}>
+            {SORTS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
           </select>
           <label className="inline-flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none px-1">
             <input type="checkbox" checked={proofOnly} onChange={(e) => setProofOnly(e.target.checked)}
@@ -235,7 +354,7 @@ export default function OrdersPage() {
                       </td>
                       <td className="p-3 text-gray-700">
                         <div>{order.customer_name || '-'}</div>
-                        <TrustBadge trust={trust[order.customer_phone]} />
+                        <TrustBadge trust={checkOf(order)} />
                       </td>
                       <td className="p-3 text-gray-700">{order.customer_city || '-'}</td>
                       <td className="p-3 font-semibold text-gray-900 tabular-nums whitespace-nowrap">

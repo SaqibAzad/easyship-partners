@@ -3,7 +3,7 @@
 // A customer's delivery history across EasyShip, as a label only: never counts
 // or percentages.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { clientApi } from '@/lib/clientApi';
 
 const TONES = {
@@ -15,7 +15,7 @@ const TONES = {
 
 const SHORT = {
   trusted: 'Trusted', good: 'Good history', caution: 'Refused before', risky: 'Often refuses',
-  new: 'New customer', unknown: 'Check number',
+  new: 'New customer', unknown: 'Check number', check: 'Check first',
 };
 
 // The four groups a client filters and sorts by, best first. Each always shows
@@ -37,18 +37,78 @@ export const levelName = (key) => CHECK_LEVELS.find((l) => l.key === key)?.label
 // The badge's short wording, for CSVs.
 export const shortLabel = (trust) => (trust ? SHORT[trust.label] || trust.label : '');
 
+// What to do for each group, shown when the badge is opened.
+const ADVICE = {
+  green: 'Usually accepts parcels. Safe to send.',
+  new: 'No delivery history with EasyShip yet.',
+  amber: 'Call the customer to confirm the order and full address before sending.',
+  red: 'Often refuses parcels. Call to confirm first, or ask for advance payment.',
+};
+
 export default function TrustBadge({ trust, full = false }) {
+  const [open, setOpen] = useState(null); // where the panel goes, or null when closed
+  const box = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => {
+      if (e.type === 'keydown' ? e.key === 'Escape' : !box.current?.contains(e.target)) setOpen(null);
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
+    const shut = () => setOpen(null);
+    window.addEventListener('scroll', shut, true);
+    window.addEventListener('resize', shut);
+    return () => {
+      window.removeEventListener('scroll', shut, true);
+      window.removeEventListener('resize', shut);
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [open]);
+  const toggle = (e) => {
+    if (open) return setOpen(null);
+    // Fixed position, so a scrolling table never clips it.
+    const r = e.currentTarget.getBoundingClientRect();
+    const below = window.innerHeight - r.bottom > 200;
+    return setOpen({
+      left: Math.max(8, Math.min(r.left, window.innerWidth - 296)),
+      ...(below ? { top: r.bottom + 6 } : { bottom: window.innerHeight - r.top + 6 }),
+    });
+  };
   if (!trust) return null;
   const tone = TONES[trust.tone] || TONES.neutral;
+  const icon = (
+    <svg className={full ? 'w-4 h-4 shrink-0' : 'w-3.5 h-3.5 shrink-0'} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" d={tone.icon} />
+    </svg>
+  );
+  if (full) {
+    return (
+      <span className={`inline-flex items-center gap-1 border rounded-lg font-medium px-3 py-2 text-sm ${tone.cls}`}>
+        {icon}{trust.message}
+      </span>
+    );
+  }
+  const name = SHORT[trust.label] || trust.label;
+  const level = levelOf(trust);
   return (
-    <span
-      title={trust.message}
-      className={`inline-flex items-center gap-1 border rounded-lg font-medium ${tone.cls} ${full ? 'px-3 py-2 text-sm' : 'px-2 py-0.5 text-xs whitespace-nowrap'}`}
-    >
-      <svg className={full ? 'w-4 h-4 shrink-0' : 'w-3.5 h-3.5 shrink-0'} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-        <path strokeLinecap="round" strokeLinejoin="round" d={tone.icon} />
-      </svg>
-      {full ? trust.message : SHORT[trust.label] || trust.label}
+    <span ref={box} className="relative inline-block">
+      <button type="button" onClick={toggle} aria-expanded={!!open}
+        className={`inline-flex items-center gap-1 border rounded-lg font-medium px-2 py-0.5 text-xs whitespace-nowrap cursor-pointer hover:brightness-95 ${tone.cls}`}>
+        {icon}{name}
+        <svg className="w-3 h-3 opacity-60" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+      {open && (
+        <span role="dialog" style={{ position: 'fixed', ...open }} className="z-50 w-72 rounded-xl border border-gray-200 bg-white p-3 shadow-lg text-left">
+          <span className="block text-xs font-semibold text-gray-500 uppercase tracking-wide">Customer check</span>
+          <span className="block text-sm font-semibold text-gray-900 mt-0.5">{name}</span>
+          {trust.message && <span className="block text-sm text-gray-700 mt-1">{trust.message}</span>}
+          {ADVICE[level] && <span className="block text-xs text-gray-500 mt-2">{ADVICE[level]}</span>}
+          <span className="block text-[11px] text-gray-400 mt-2">Based on this customer&apos;s deliveries across EasyShip, checked when the order was booked.</span>
+        </span>
+      )}
     </span>
   );
 }

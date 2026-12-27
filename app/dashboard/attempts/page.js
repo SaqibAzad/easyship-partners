@@ -119,6 +119,23 @@ function Proof({ a }) {
   );
 }
 
+// Where the parcel is now: it stays on this page after the attempt until it is finished.
+const NOW = {
+  attempted: { text: 'Waiting for the next try', cls: 'text-amber-800 bg-amber-50 border-amber-200' },
+  out_for_delivery: { text: 'Out for delivery again', cls: 'text-blue-800 bg-blue-50 border-blue-200' },
+  in_transit: { text: 'Back at the hub', cls: 'text-gray-700 bg-gray-50 border-gray-200' },
+};
+
+function NowChip({ a }) {
+  const n = NOW[a.stage];
+  if (!n) return null;
+  return (
+    <span className={`text-[11px] font-semibold border px-1.5 py-0.5 rounded-md ${n.cls}`} title={`Status now: ${a.status}`}>
+      Now: {n.text}
+    </span>
+  );
+}
+
 function AttemptCard({ a, getToken, onSaved }) {
   const [open, setOpen] = useState(false);
   const last = a.last_attempt;
@@ -153,6 +170,7 @@ function AttemptCard({ a, getToken, onSaved }) {
                 <span className="text-[11px] font-semibold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded-md">
                   {a.attempts > 1 ? `${a.attempts} attempts` : '1st attempt'}
                 </span>
+                <NowChip a={a} />
               </div>
               <p className="text-xs text-gray-500 mt-0.5">
                 {formatWhen(last.at)}{last.rider_name ? ` · ${last.rider_name}` : ''}
@@ -281,7 +299,7 @@ export default function AttemptsPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Failed attempts</h1>
-          <p className="text-gray-500 text-sm">What the rider did, and what you want done next. The rider sees your instruction when they scan the parcel.</p>
+          <p className="text-gray-500 text-sm">Every parcel with a failed attempt stays here until it is delivered or sent back, even when it is out for delivery again, so you can still ask for a reattempt.</p>
         </div>
         <div className="inline-flex bg-white border border-gray-200 rounded-xl p-1" role="group" aria-label="Show">
           {[['todo', `Needs your answer (${todo.length})`], ['all', `All (${rows?.length || 0})`]].map(([k, label]) => (

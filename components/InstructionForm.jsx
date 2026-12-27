@@ -23,7 +23,9 @@ const HINT = {
   red: ['bg-red-50 text-red-800', 'This customer often refuses parcels: call them to confirm first, or ask for a return.'],
 };
 
-export default function InstructionForm({ trackingId, getToken, current, trust, onDone, onCancel }) {
+// onEditDetails: when given, "New phone or address" opens the full customer
+// details form (EditCustomer) instead of the two fields here.
+export default function InstructionForm({ trackingId, getToken, current, trust, onDone, onCancel, onEditDetails }) {
   const [action, setAction] = useState('reattempt');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
@@ -63,7 +65,7 @@ export default function InstructionForm({ trackingId, getToken, current, trust, 
             key={a.key}
             className={`cursor-pointer rounded-xl border p-3 transition-colors ${action === a.key ? 'border-blue-500 bg-blue-50 ring-2 ring-blue-500/20' : 'border-gray-200 hover:bg-gray-50'}`}
           >
-            <input type="radio" name="action" value={a.key} checked={action === a.key} onChange={() => setAction(a.key)} className="sr-only" />
+            <input type="radio" name="action" value={a.key} checked={action === a.key} onChange={() => (a.key === 'update_contact' && onEditDetails ? onEditDetails() : setAction(a.key))} className="sr-only" />
             <span className={`block text-sm font-semibold ${a.key === 'return' ? 'text-red-700' : 'text-gray-900'}`}>{a.title}</span>
             <span className="block text-xs text-gray-500 mt-0.5">{a.text}</span>
           </label>

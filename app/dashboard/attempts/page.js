@@ -16,6 +16,7 @@ import { clientApi, formatWhen, rupees } from '@/lib/clientApi';
 import TrustBadge, { CHECK_LEVELS, levelOf, rankOf, levelName, shortLabel } from '@/components/TrustBadge';
 import { downloadCsv, todayStamp, csvDate } from '@/lib/csv';
 import InstructionForm from '@/components/InstructionForm';
+import EditCustomer from '@/components/EditCustomer';
 
 const BADGE = {
   good: 'bg-emerald-50 text-emerald-800 border-emerald-200',
@@ -141,6 +142,7 @@ function NowChip({ a }) {
 
 function AttemptCard({ a, getToken, onSaved }) {
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
   const last = a.last_attempt;
   const fullAddress = [a.address, a.city].filter(Boolean).join(', ');
   return (
@@ -162,6 +164,15 @@ function AttemptCard({ a, getToken, onSaved }) {
             <span className="text-sm font-bold text-gray-900 tabular-nums">{a.cod ? rupees(a.cod) : 'Prepaid'}</span>
             <TrustBadge trust={a.trust} />
           </div>
+          {a.can_request !== false && !editing && (
+            <button onClick={() => { setEditing(true); setOpen(false); }}
+              className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 hover:text-blue-800">
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15.2 5.2l3.6 3.6M4 20h4L18.8 9.2a2.5 2.5 0 00-3.6-3.6L4 16v4z" />
+              </svg>
+              Edit customer details
+            </button>
+          )}
         </div>
 
         {/* What happened */}
@@ -205,7 +216,7 @@ function AttemptCard({ a, getToken, onSaved }) {
             </div>
           ) : (
             !open && (
-              <button onClick={() => setOpen(true)}
+              <button onClick={() => { setOpen(true); setEditing(false); }}
                 className="w-full px-4 py-2.5 bg-blue-600 text-white text-sm font-semibold rounded-xl hover:bg-blue-700">
                 Tell EasyShip what to do
               </button>
@@ -217,9 +228,21 @@ function AttemptCard({ a, getToken, onSaved }) {
           </Link>
         </div>
       </div>
+      {editing && (
+        <div className="border-t border-gray-100 p-4 bg-gray-50/60 rounded-b-2xl">
+          <EditCustomer
+            trackingId={a.tracking_id}
+            getToken={getToken}
+            customer={{ name: a.customer_name, phone: a.customer_phone, alt_phone: a.alt_phone, address: a.address, area: a.area }}
+            onCancel={() => setEditing(false)}
+            onDone={(saved, c) => { setEditing(false); onSaved(a.tracking_id, saved, c); }}
+          />
+        </div>
+      )}
       {open && (
         <div className="border-t border-gray-100 p-4 bg-gray-50/60 rounded-b-2xl">
           <InstructionForm
+            onEditDetails={() => { setOpen(false); setEditing(true); }}
             trackingId={a.tracking_id}
             getToken={getToken}
             current={a.instruction}
@@ -270,7 +293,10 @@ export default function AttemptsPage() {
       .catch((err) => { setClosed([]); setError(err.message); });
   }, [filter, closed, getToken]);
 
-  const onSaved = (tid, saved) => setRows((rs) => rs.map((r) => (r.tracking_id === tid ? { ...r, instruction: saved } : r)));
+  const onSaved = (tid, saved, c) => setRows((rs) => rs.map((r) => (r.tracking_id !== tid ? r : {
+    ...r, instruction: saved,
+    ...(c ? { customer_name: c.name, customer_phone: c.phone, alt_phone: c.alt_phone, address: c.address, area: c.area } : {}),
+  })));
 
   const todo = (rows || []).filter((r) => !r.instruction);
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);

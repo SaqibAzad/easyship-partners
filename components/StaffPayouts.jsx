@@ -76,13 +76,13 @@ export default function StaffPayouts({ hubs = [], onDone, onError }) {
   return (
     <section>
       <div className="flex items-baseline justify-between gap-3 mb-3 flex-wrap">
-        <h2 className="text-white font-bold text-lg">Pay clients</h2>
-        {due?.length > 0 && <p className="text-amber-300 text-sm tabular-nums">{due.length} to pay · {rs(dueTotal)}</p>}
+        <h2 className="text-gray-900 font-bold text-lg">Pay clients</h2>
+        {due?.length > 0 && <p className="text-amber-700 text-sm tabular-nums">{due.length} to pay · {rs(dueTotal)}</p>}
       </div>
 
       {isPayoutDay() && (
-        <div className="mb-3 rounded-xl border border-sky-700/40 bg-sky-500/10 px-4 py-3 text-sm text-sky-200">
-          <b className="text-white">Payout day.</b> Invoices are made at 5 PM for money approved by then.
+        <div className="mb-3 rounded-xl border border-sky-200 bg-sky-500/10 px-4 py-3 text-sm text-sky-700">
+          <b className="text-gray-900">Payout day.</b> Invoices are made at 5 PM for money approved by then.
           {holding.length > 0
             ? <> Hubs still holding cash: {holding.map((h) => `${h.code} (${rs(h.cash.received_by_admins)})`).join(', ')}.</>
             : <> No hub is holding unsent cash.</>}
@@ -90,15 +90,15 @@ export default function StaffPayouts({ hubs = [], onDone, onError }) {
       )}
 
       {unavailable ? (
-        <p className="text-slate-500 text-sm">{unavailable}</p>
+        <p className="text-gray-500 text-sm">{unavailable}</p>
       ) : due === null ? (
-        <p className="text-slate-500 text-sm">Loading…</p>
+        <p className="text-gray-500 text-sm">Loading…</p>
       ) : due.length === 0 ? (
-        <p className="text-slate-500 text-sm">Nothing to pay. Invoices appear here every Monday and Thursday at 5 PM, and early-payment requests as clients make them.</p>
+        <p className="text-gray-500 text-sm">Nothing to pay. Invoices appear here every Monday and Thursday at 5 PM, and early-payment requests as clients make them.</p>
       ) : (
-        <div className="overflow-x-auto bg-slate-900 border border-amber-700/40 rounded-2xl">
+        <div className="overflow-x-auto bg-white border border-amber-200 rounded-2xl">
           <table className="w-full text-sm">
-            <thead className="text-slate-400 text-left">
+            <thead className="text-gray-500 text-left">
               <tr>
                 <th className="px-4 py-3">Client</th><th className="px-4 py-3">Invoice</th><th className="px-4 py-3">Pay by</th>
                 <th className="px-4 py-3 text-right">Orders</th><th className="px-4 py-3 text-right">Amount</th>
@@ -107,23 +107,23 @@ export default function StaffPayouts({ hubs = [], onDone, onError }) {
             </thead>
             <tbody>
               {due.map((i) => (
-                <tr key={i.id} className="border-t border-slate-800 align-top">
-                  <td className="px-4 py-3 text-white font-medium">{i.client_name}</td>
-                  <td className="px-4 py-3 text-slate-300">
+                <tr key={i.id} className="border-t border-gray-200 align-top">
+                  <td className="px-4 py-3 text-gray-900 font-medium">{i.client_name}</td>
+                  <td className="px-4 py-3 text-gray-700">
                     {i.number}
-                    {i.kind === 'early' && <span className="ml-2 px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 text-xs font-semibold">Early</span>}
+                    {i.kind === 'early' && <span className="ml-2 px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-700 text-xs font-semibold">Early</span>}
                   </td>
-                  <td className="px-4 py-3 text-slate-300">{when(i.cycle_at)}</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-slate-300">{i.delivered_count + i.returned_count}</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-white font-semibold">{rs(i.net_amount)}</td>
-                  <td className="px-4 py-3 text-slate-300">
+                  <td className="px-4 py-3 text-gray-700">{when(i.cycle_at)}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-gray-700">{i.delivered_count + i.returned_count}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-gray-900 font-semibold">{rs(i.net_amount)}</td>
+                  <td className="px-4 py-3 text-gray-700">
                     {i.bank ? (
                       <>
-                        <div className="text-white">{i.bank.account_title}</div>
+                        <div className="text-gray-900">{i.bank.account_title}</div>
                         <div className="text-xs">{i.bank.bank_name} · <span className="font-mono select-all">{i.bank.account_number}</span></div>
-                        {i.bank_changed_recently && <div className="text-xs text-amber-300 mt-1">Changed in the last 2 days: call to confirm</div>}
+                        {i.bank_changed_recently && <div className="text-xs text-amber-700 mt-1">Changed in the last 2 days: call to confirm</div>}
                       </>
-                    ) : <span className="text-red-300 text-xs">No bank account yet</span>}
+                    ) : <span className="text-red-700 text-xs">No bank account yet</span>}
                   </td>
                   <td className="px-4 py-3 text-right">
                     <button onClick={() => markPaid(i)} disabled={!i.bank || busy === i.id}
@@ -140,17 +140,17 @@ export default function StaffPayouts({ hubs = [], onDone, onError }) {
 
       {paid.length > 0 && (
         <details className="mt-3">
-          <summary className="text-slate-400 text-sm cursor-pointer">Recently paid</summary>
-          <div className="mt-2 overflow-x-auto bg-slate-900 border border-slate-800 rounded-2xl">
+          <summary className="text-gray-500 text-sm cursor-pointer">Recently paid</summary>
+          <div className="mt-2 overflow-x-auto bg-white border border-gray-200 rounded-2xl">
             <table className="w-full text-sm">
               <tbody>
                 {paid.map((i) => (
-                  <tr key={i.id} className="border-t border-slate-800 first:border-0">
-                    <td className="px-4 py-2 text-slate-200">{i.client_name}</td>
-                    <td className="px-4 py-2 text-slate-400">{i.number}</td>
-                    <td className="px-4 py-2 text-right tabular-nums text-white">{rs(i.net_amount)}</td>
-                    <td className="px-4 py-2 text-slate-400">{when(i.paid_at)}</td>
-                    <td className="px-4 py-2 text-slate-400">Ref {i.paid_reference}</td>
+                  <tr key={i.id} className="border-t border-gray-200 first:border-0">
+                    <td className="px-4 py-2 text-gray-800">{i.client_name}</td>
+                    <td className="px-4 py-2 text-gray-500">{i.number}</td>
+                    <td className="px-4 py-2 text-right tabular-nums text-gray-900">{rs(i.net_amount)}</td>
+                    <td className="px-4 py-2 text-gray-500">{when(i.paid_at)}</td>
+                    <td className="px-4 py-2 text-gray-500">Ref {i.paid_reference}</td>
                   </tr>
                 ))}
               </tbody>
@@ -159,25 +159,25 @@ export default function StaffPayouts({ hubs = [], onDone, onError }) {
         </details>
       )}
 
-      <button onClick={() => setShowCharges((v) => !v)} className="mt-3 text-sm text-slate-400 hover:text-white">
+      <button onClick={() => setShowCharges((v) => !v)} className="mt-3 text-sm text-gray-500 hover:text-gray-900">
         {showCharges ? 'Hide' : 'Show'} client charges
       </button>
       {showCharges && (
-        <div className="mt-2 overflow-x-auto bg-slate-900 border border-slate-800 rounded-2xl">
+        <div className="mt-2 overflow-x-auto bg-white border border-gray-200 rounded-2xl">
           <table className="w-full text-sm">
-            <thead className="text-slate-400 text-left">
+            <thead className="text-gray-500 text-left">
               <tr><th className="px-4 py-2">Client</th><th className="px-4 py-2 text-right">Per parcel</th><th className="px-4 py-2">Payouts from</th><th className="px-4 py-2">Bank</th><th className="px-4 py-2" /></tr>
             </thead>
             <tbody>
               {billing.map((c) => (
                 <Fragment key={c.client_id}>
-                  <tr className="border-t border-slate-800">
-                    <td className="px-4 py-2 text-white">{c.client_name}</td>
-                    <td className="px-4 py-2 text-right tabular-nums text-white">{rs(c.charge_per_parcel)}</td>
-                    <td className="px-4 py-2 text-slate-400">{when(c.payouts_from)}</td>
-                    <td className="px-4 py-2 text-slate-400">{c.bank ? `${c.bank.bank_name} · ${c.bank.account_number}` : '—'}</td>
+                  <tr className="border-t border-gray-200">
+                    <td className="px-4 py-2 text-gray-900">{c.client_name}</td>
+                    <td className="px-4 py-2 text-right tabular-nums text-gray-900">{rs(c.charge_per_parcel)}</td>
+                    <td className="px-4 py-2 text-gray-500">{when(c.payouts_from)}</td>
+                    <td className="px-4 py-2 text-gray-500">{c.bank ? `${c.bank.bank_name} · ${c.bank.account_number}` : '—'}</td>
                     <td className="px-4 py-2 text-right">
-                      <button onClick={() => setCharge(c)} className="text-xs text-emerald-400 hover:text-emerald-300">Change</button>
+                      <button onClick={() => setCharge(c)} className="text-xs text-emerald-700 hover:text-emerald-800">Change</button>
                     </td>
                   </tr>
                 </Fragment>

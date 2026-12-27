@@ -30,7 +30,7 @@ export default function Header() {
   const isActive = (href) => pathname === href || (href === '/dashboard/orders' && pathname?.startsWith('/dashboard/parcels'));
 
   return (
-    <header className="bg-slate-900 px-6 py-4 flex items-center justify-between gap-4 sticky top-0 z-50">
+    <header className="bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between gap-4 sticky top-0 z-50">
       {/* Logo */}
       <div className="flex items-center gap-3 shrink-0">
         <div className="w-10 h-10 bg-blue-500 rounded-xl flex items-center justify-center">
@@ -38,7 +38,7 @@ export default function Header() {
             <path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
           </svg>
         </div>
-        <span className="text-white font-bold text-xl">
+        <span className="text-gray-900 font-bold text-xl">
           Easyship<span className="text-blue-500">.Partners</span>
         </span>
       </div>
@@ -51,8 +51,8 @@ export default function Header() {
             href={tab.href}
             className={`px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-1.5 whitespace-nowrap transition-all [&>svg]:hidden 2xl:[&>svg]:block
               ${isActive(tab.href)
-                ? 'bg-blue-500 text-white'
-                : 'text-white/70 border border-white/10 hover:bg-white/5 hover:text-white'
+                ? 'bg-blue-600 text-white'
+                : 'text-gray-600 border border-gray-200 hover:bg-gray-50 hover:text-gray-900'
               }`}
           >
             {tab.icon === 'chart' && (
@@ -102,13 +102,13 @@ export default function Header() {
 
       {/* User Menu */}
       <div className="flex items-center gap-4 shrink-0">
-        <span className="hidden 2xl:inline text-white/70 text-sm max-w-[180px] truncate">
+        <span className="hidden 2xl:inline text-gray-500 text-sm max-w-[180px] truncate">
           {user?.email}
         </span>
         <button
           onClick={logout}
-          className="px-4 py-2 bg-white/10 border border-white/10 text-white/80 text-sm font-medium
-                     rounded-lg hover:bg-red-500/20 hover:border-red-500/30 hover:text-red-300 transition-all"
+          className="px-4 py-2 bg-white border border-gray-200 text-gray-700 text-sm font-medium
+                     rounded-lg hover:bg-red-50 hover:border-red-200 hover:text-red-700 transition-all"
         >
           Logout
         </button>

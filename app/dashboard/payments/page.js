@@ -437,10 +437,10 @@ export default function PaymentsPage() {
             <Tile label="Paid in last 30 days" value={rupees(s.paid_30d)} tone="text-emerald-700" />
           </div>
 
-          <div className="rounded-2xl bg-slate-900 text-slate-200 px-5 py-4 mb-6 grid gap-3 md:grid-cols-3 text-sm">
-            <div><div className="text-white font-semibold">Invoices: Monday &amp; Thursday, 5 PM</div>For every order whose money has reached EasyShip.</div>
-            <div><div className="text-white font-semibold">Early payment: tonight, 11 PM</div>Free. Pick orders already with EasyShip; request by 9 PM.</div>
-            <div><div className="text-white font-semibold">{rupees(s.charge_per_parcel)} per parcel</div>One charge covers delivery and the return journey. Cancelled orders are free.</div>
+          <div className="rounded-2xl bg-blue-50 border border-blue-100 text-blue-900/80 px-5 py-4 mb-6 grid gap-3 md:grid-cols-3 text-sm">
+            <div><div className="text-blue-950 font-semibold">Invoices: Monday &amp; Thursday, 5 PM</div>For every order whose money has reached EasyShip.</div>
+            <div><div className="text-blue-950 font-semibold">Early payment: tonight, 11 PM</div>Free. Pick orders already with EasyShip; request by 9 PM.</div>
+            <div><div className="text-blue-950 font-semibold">{rupees(s.charge_per_parcel)} per parcel</div>One charge covers delivery and the return journey. Cancelled orders are free.</div>
           </div>
 
           {s.carried_balance < 0 && (

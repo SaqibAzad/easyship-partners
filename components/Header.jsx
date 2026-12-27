@@ -19,7 +19,7 @@ export default function Header() {
     { href: '/dashboard', label: 'Overview', icon: 'chart' },
     { href: '/dashboard/book', label: 'Book', icon: 'plus' },
     { href: '/dashboard/orders', label: 'Orders', icon: 'list' },
-    { href: '/dashboard/attempts', label: 'Attempts', icon: 'alert' },
+    { href: '/dashboard/attempts', label: 'Failed delivery attempts', icon: 'alert' },
     { href: '/dashboard/requests', label: 'Requests', icon: 'replay' },
     { href: '/dashboard/payments', label: 'Payments', icon: 'money' },
     { href: '/dashboard/track', label: 'Track', icon: 'search' },
@@ -30,9 +30,9 @@ export default function Header() {
   const isActive = (href) => pathname === href || (href === '/dashboard/orders' && pathname?.startsWith('/dashboard/parcels'));
 
   return (
-    <header className="bg-slate-900 px-6 py-4 flex items-center justify-between sticky top-0 z-50">
+    <header className="bg-slate-900 px-6 py-4 flex items-center justify-between gap-4 sticky top-0 z-50">
       {/* Logo */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 shrink-0">
         <div className="w-10 h-10 bg-blue-500 rounded-xl flex items-center justify-center">
           <svg className="w-6 h-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
@@ -44,12 +44,12 @@ export default function Header() {
       </div>
 
       {/* Navigation */}
-      <nav className="flex gap-2">
+      <nav className="flex gap-1.5 min-w-0">
         {tabs.map((tab) => (
           <Link
             key={tab.href}
             href={tab.href}
-            className={`px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-all
+            className={`px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-1.5 whitespace-nowrap transition-all [&>svg]:hidden 2xl:[&>svg]:block
               ${isActive(tab.href)
                 ? 'bg-blue-500 text-white'
                 : 'text-white/70 border border-white/10 hover:bg-white/5 hover:text-white'
@@ -101,8 +101,8 @@ export default function Header() {
       </nav>
 
       {/* User Menu */}
-      <div className="flex items-center gap-4">
-        <span className="text-white/70 text-sm max-w-[180px] truncate">
+      <div className="flex items-center gap-4 shrink-0">
+        <span className="hidden 2xl:inline text-white/70 text-sm max-w-[180px] truncate">
           {user?.email}
         </span>
         <button

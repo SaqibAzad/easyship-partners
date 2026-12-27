@@ -23,12 +23,12 @@ const DEPOSIT = {
 
 function Card({ title, right, children, tone = 'border-gray-200' }) {
   return (
-    <section className={`bg-white border ${tone} rounded-2xl`}>
-      <div className="flex items-center justify-between gap-3 px-5 pt-4 pb-3">
+    <section className={`bg-white border ${tone} rounded-2xl shadow-sm`}>
+      <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-gray-100">
         <h2 className="text-gray-900 font-bold text-lg">{title}</h2>
         {right}
       </div>
-      <div className="px-5 pb-5">{children}</div>
+      <div className="px-5 py-4">{children}</div>
     </section>
   );
 }
@@ -95,10 +95,10 @@ export default function HubMoney({ summary, riders, waiting, me, onDone, onError
 
       <Card
         title="Send to EasyShip"
-        tone={holding.amount > 0 ? (late ? 'border-red-200' : 'border-emerald-200') : 'border-gray-200'}
+        tone={holding.amount > 0 ? (late ? 'border-red-200' : 'border-blue-300') : 'border-gray-200'}
         right={holding.amount > 0 && (
           <button onClick={sendAll} disabled={busy}
-            className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold disabled:opacity-50">
+            className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 shadow-sm text-white font-semibold disabled:opacity-50">
             {busy ? 'Sending…' : `Send ${rs(holding.amount)}`}
           </button>
         )}
@@ -111,7 +111,7 @@ export default function HubMoney({ summary, riders, waiting, me, onDone, onError
             </p>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="text-gray-500 text-left text-xs">
+                <thead className="text-gray-500 text-left text-xs uppercase tracking-wide">
                   <tr><th className="py-1 pr-3">Rider</th><th className="py-1 pr-3 text-right">Orders</th><th className="py-1 pr-3">Received</th><th className="py-1 text-right">Amount</th></tr>
                 </thead>
                 <tbody>
@@ -137,13 +137,13 @@ export default function HubMoney({ summary, riders, waiting, me, onDone, onError
               <b className="text-gray-900 tabular-nums">{rs(waitingDeposit.amount)}</b> sent {when(waitingDeposit.submitted_at)}, waiting for Accounts
               {waitingDeposit.reference && <> · ref {waitingDeposit.reference}</>}
             </p>
-            <button onClick={() => cancel(waitingDeposit)} disabled={busy} className="text-sm text-amber-700 hover:text-gray-900">Cancel</button>
+            <button onClick={() => cancel(waitingDeposit)} disabled={busy} className="px-3 py-1.5 rounded-lg text-sm bg-white border border-amber-300 text-amber-800 hover:bg-amber-50">Cancel</button>
           </div>
         )}
 
         {deposits.filter((d) => d.status !== 'submitted').length > 0 && (
           <details className="mt-4">
-            <summary className="text-gray-500 text-sm cursor-pointer">Earlier sends</summary>
+            <summary className="text-blue-600 text-sm font-medium cursor-pointer hover:text-blue-700">Earlier sends</summary>
             <table className="w-full text-sm mt-2">
               <tbody>
                 {deposits.filter((d) => d.status !== 'submitted').slice(0, 15).map((d) => (
@@ -184,7 +184,7 @@ export default function HubMoney({ summary, riders, waiting, me, onDone, onError
                           <span className="text-xs text-gray-500" title="You can't receive your own cash">Yours</span>
                         ) : (
                           <button onClick={() => setReceiving(h)}
-                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">Receive</button>
+                            className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 shadow-sm text-white text-xs font-semibold">Receive</button>
                         )}
                       </td>
                     </tr>
@@ -201,7 +201,7 @@ export default function HubMoney({ summary, riders, waiting, me, onDone, onError
             <p className="text-gray-500 text-sm">No rider is holding cash.</p>
           ) : (
             <table className="w-full text-sm">
-              <thead className="text-gray-500 text-left text-xs">
+              <thead className="text-gray-500 text-left text-xs uppercase tracking-wide">
                 <tr><th className="py-1 pr-3">Rider</th><th className="py-1 pr-3 text-right">Not handed over</th><th className="py-1 pr-3">Oldest</th><th className="py-1 text-right">Handed over</th></tr>
               </thead>
               <tbody>

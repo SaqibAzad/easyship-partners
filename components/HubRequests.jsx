@@ -47,7 +47,7 @@ export default function HubRequests({ onError }) {
   const shown = showDone ? done : open;
 
   return (
-    <section className="bg-white border border-gray-200 rounded-2xl">
+    <section className="bg-white border border-gray-200 rounded-2xl shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4 pb-3">
         <div>
           <h2 className="text-gray-900 font-bold text-lg">
@@ -56,10 +56,10 @@ export default function HubRequests({ onError }) {
           </h2>
           <p className="text-gray-500 text-sm">Reattempts, new numbers and returns clients asked for. Riders holding the parcel get an alert in the app.</p>
         </div>
-        <div className="inline-flex bg-gray-50 rounded-xl p-1" role="group" aria-label="Show">
+        <div className="inline-flex bg-gray-100 border border-gray-200 rounded-xl p-1" role="group" aria-label="Show">
           {[[false, `Open (${open.length})`], [true, `Done, last 2 days (${done.length})`]].map(([k, label]) => (
             <button key={String(k)} onClick={() => setShowDone(k)} aria-pressed={showDone === k}
-              className={`px-3 py-1.5 text-sm font-medium rounded-lg ${showDone === k ? 'bg-gray-300 text-gray-900' : 'text-gray-700 hover:text-gray-900'}`}>
+              className={`px-3 py-1.5 text-sm font-medium rounded-lg ${showDone === k ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-700 hover:text-gray-900'}`}>
               {label}
             </button>
           ))}
@@ -71,7 +71,7 @@ export default function HubRequests({ onError }) {
         ) : (
           <ul className="space-y-2">
             {shown.map((a) => (
-              <li key={a.id} className={`rounded-xl border p-4 ${a.action === 'return' ? 'border-red-200' : 'border-blue-200'} bg-gray-50`}>
+              <li key={a.id} className={`rounded-xl border p-4 ${a.action === 'return' ? 'border-red-200 border-l-4 border-l-red-500' : 'border-blue-200 border-l-4 border-l-blue-500'} bg-white`}>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className={`font-semibold ${a.action === 'return' ? 'text-red-700' : 'text-blue-700'}`}>
@@ -85,18 +85,18 @@ export default function HubRequests({ onError }) {
                     {a.address && <p className="text-sm text-gray-800">New address: {a.address}</p>}
                     {a.note && <p className="text-sm text-gray-700 italic">“{a.note}”</p>}
                     <div className="flex flex-wrap gap-1.5 mt-2 text-xs">
-                      <span className="bg-gray-200 text-gray-800 px-2 py-0.5 rounded-md">
+                      <span className="bg-gray-100 border border-gray-200 text-gray-700 px-2 py-0.5 rounded-md">
                         {a.where === 'with_rider' ? `With ${a.rider_name || 'a rider'}` : `At the hub · ${a.parcel_now || ''}`}
                       </span>
-                      {a.cod > 0 && <span className="bg-gray-200 text-gray-800 px-2 py-0.5 rounded-md">{rs(a.cod)}</span>}
-                      {a.rider_seen && <span className="bg-emerald-500/15 text-emerald-700 px-2 py-0.5 rounded-md">Rider saw it {when(a.rider_seen.at)}</span>}
-                      {a.hub_seen && <span className="bg-emerald-500/15 text-emerald-700 px-2 py-0.5 rounded-md">Hub saw it · {a.hub_seen.by}</span>}
-                      {a.status !== 'open' && <span className="bg-gray-200 text-gray-800 px-2 py-0.5 rounded-md">Done: {a.done_status}</span>}
+                      {a.cod > 0 && <span className="bg-gray-100 border border-gray-200 text-gray-700 px-2 py-0.5 rounded-md">{rs(a.cod)}</span>}
+                      {a.rider_seen && <span className="bg-emerald-50 border border-emerald-200 text-emerald-700 px-2 py-0.5 rounded-md">Rider saw it {when(a.rider_seen.at)}</span>}
+                      {a.hub_seen && <span className="bg-emerald-50 border border-emerald-200 text-emerald-700 px-2 py-0.5 rounded-md">Hub saw it · {a.hub_seen.by}</span>}
+                      {a.status !== 'open' && <span className="bg-gray-100 border border-gray-200 text-gray-700 px-2 py-0.5 rounded-md">Done: {a.done_status}</span>}
                     </div>
                   </div>
                   {a.status === 'open' && !a.hub_seen && (
                     <button onClick={() => seen(a.id)} disabled={busy === a.id}
-                      className="shrink-0 px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-xl disabled:opacity-50">
+                      className="shrink-0 px-4 py-2 bg-blue-600 hover:bg-blue-700 shadow-sm text-white text-sm font-semibold rounded-xl disabled:opacity-50">
                       {busy === a.id ? 'Saving…' : 'Mark seen'}
                     </button>
                   )}

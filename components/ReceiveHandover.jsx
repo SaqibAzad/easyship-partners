@@ -11,7 +11,7 @@ import { staffApi } from '@/lib/staffAuth';
 
 const rs = (n) => `Rs ${Math.round(Number(n) || 0).toLocaleString('en-PK')}`;
 const input =
-  'w-full px-3 py-2.5 bg-gray-50 border border-gray-200 text-gray-900 placeholder-gray-400 rounded-lg focus:outline-none focus:border-emerald-500';
+  'w-full px-3 py-2.5 bg-white border border-gray-300 text-gray-900 placeholder-gray-400 rounded-lg focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100';
 
 function Countdown({ until }) {
   const [now, setNow] = useState(Date.now());
@@ -135,7 +135,7 @@ export default function ReceiveHandover({ handover, onClose, onDone }) {
                 autoComplete="one-time-code" maxLength={7} placeholder="••••••" value={pin}
                 onChange={(e) => setPin(e.target.value.replace(/[^0-9 ]/g, ''))} required />
               <button type="submit" disabled={busy || pin.replace(/\s/g, '').length !== 6}
-                className="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold disabled:opacity-40">
+                className="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 shadow-sm text-white font-semibold disabled:opacity-40">
                 {busy ? 'Checking…' : 'Check PIN'}
               </button>
             </form>
@@ -193,7 +193,7 @@ export default function ReceiveHandover({ handover, onClose, onDone }) {
 
               <button type="submit"
                 disabled={busy || (needsPin && !(Number(counted) > 0)) || (online > 0 && !onlineOk) || (excess > 0 && !excessBack)}
-                className="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold disabled:opacity-40">
+                className="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 shadow-sm text-white font-semibold disabled:opacity-40">
                 {busy ? 'Confirming…' : `Confirm received ${rs(handover.amount)}`}
               </button>
             </form>

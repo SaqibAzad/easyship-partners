@@ -24,7 +24,7 @@ function Stat({ label, value, tone = 'slate', hint }) {
     violet: 'text-violet-700',
   };
   return (
-    <div className="bg-white border border-gray-200 rounded-2xl p-5">
+    <div className="bg-white border border-gray-200 rounded-2xl shadow-sm p-5">
       <p className="text-gray-500 text-xs font-semibold uppercase tracking-wide">{label}</p>
       <p className={`text-2xl font-bold mt-1 tabular-nums ${tones[tone]}`}>{value}</p>
       {hint && <p className="text-gray-500 text-xs mt-1">{hint}</p>}
@@ -45,7 +45,7 @@ function Badge({ children, tone = 'slate' }) {
 }
 
 const input =
-  'w-full px-3 py-2 bg-gray-50 border border-gray-200 text-gray-900 placeholder-gray-400 rounded-lg focus:outline-none focus:border-emerald-500';
+  'w-full px-3 py-2 bg-white border border-gray-300 text-gray-900 placeholder-gray-400 rounded-lg focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100';
 
 const when = (t) =>
   t ? new Date(t).toLocaleString('en-PK', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—';
@@ -103,7 +103,7 @@ function Deposits({ deposits, onDone, onError }) {
     if (!full) return <p className="text-gray-500 text-sm">Loading…</p>;
     return (
       <table className="w-full text-xs">
-        <thead className="text-gray-500 text-left">
+        <thead className="bg-gray-50 text-gray-500 text-left text-xs uppercase tracking-wide">
           <tr><th className="py-1 pr-3">Rider</th><th className="py-1 pr-3">Orders</th><th className="py-1 pr-3">Received</th><th className="py-1 pr-3 text-right">Cash</th><th className="py-1 pr-3 text-right">Online</th><th className="py-1 text-right">Total</th></tr>
         </thead>
         <tbody>
@@ -123,7 +123,7 @@ function Deposits({ deposits, onDone, onError }) {
   };
 
   return (
-    <section>
+    <section className="bg-white border border-gray-200 rounded-2xl shadow-sm p-5">
       <div className="flex items-baseline justify-between gap-3 mb-3">
         <h2 className="text-gray-900 font-bold text-lg">Money sent by hub admins</h2>
         {waiting.length > 0 && <p className="text-amber-700 text-sm tabular-nums">{waiting.length} waiting · {rs(waiting.reduce((a, d) => a + d.amount, 0))}</p>}
@@ -131,9 +131,9 @@ function Deposits({ deposits, onDone, onError }) {
       {waiting.length === 0 ? (
         <p className="text-gray-500 text-sm">Nothing waiting. When a hub admin sends the money they received from riders, it shows here for you to approve.</p>
       ) : (
-        <div className="overflow-x-auto bg-white border border-amber-200 rounded-2xl">
+        <div className="overflow-x-auto bg-white border border-amber-300 rounded-xl">
           <table className="w-full text-sm">
-            <thead className="text-gray-500 text-left">
+            <thead className="bg-gray-50 text-gray-500 text-left text-xs uppercase tracking-wide">
               <tr>
                 <th className="px-4 py-3">Hub admin</th><th className="px-4 py-3 text-right">Amount</th><th className="px-4 py-3">Slip / note</th>
                 <th className="px-4 py-3">Sent</th><th className="px-4 py-3 text-right">Decision</th>
@@ -146,7 +146,7 @@ function Deposits({ deposits, onDone, onError }) {
                     <td className="px-4 py-3"><p className="text-gray-900 font-semibold">{d.admin_name}</p><p className="text-gray-500 text-xs">{d.hub || 'No hub'}</p></td>
                     <td className="px-4 py-3 text-right">
                       <p className="text-gray-900 font-bold tabular-nums text-base">{rs(d.amount)}</p>
-                      <button onClick={() => toggle(d)} className="text-emerald-700 hover:underline text-xs">
+                      <button onClick={() => toggle(d)} className="text-blue-600 font-medium hover:underline text-xs">
                         {d.handover_count} handover{d.handover_count === 1 ? '' : 's'} {open === d.id ? '▴' : '▾'}
                       </button>
                     </td>
@@ -154,8 +154,8 @@ function Deposits({ deposits, onDone, onError }) {
                     <td className="px-4 py-3 text-gray-500">{when(d.submitted_at)}</td>
                     <td className="px-4 py-3">
                       <div className="flex gap-2 justify-end">
-                        <button disabled={busy === d.id} onClick={() => decide(d, 'reject')} className="px-3 py-1.5 rounded-lg text-red-700 hover:bg-red-500/10 disabled:opacity-50">Not received</button>
-                        <button disabled={busy === d.id} onClick={() => decide(d, 'approve')} className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold disabled:opacity-50">Approve</button>
+                        <button disabled={busy === d.id} onClick={() => decide(d, 'reject')} className="px-3 py-1.5 rounded-lg border border-red-200 bg-white text-red-700 hover:bg-red-50 disabled:opacity-50">Not received</button>
+                        <button disabled={busy === d.id} onClick={() => decide(d, 'approve')} className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 shadow-sm text-white font-semibold disabled:opacity-50">Approve</button>
                       </div>
                     </td>
                   </tr>
@@ -170,8 +170,8 @@ function Deposits({ deposits, onDone, onError }) {
       )}
       {decided.length > 0 && (
         <details className="mt-3">
-          <summary className="text-gray-500 text-sm cursor-pointer hover:text-gray-900">Recent decisions</summary>
-          <div className="overflow-x-auto bg-white border border-gray-200 rounded-2xl mt-2">
+          <summary className="text-blue-600 text-sm font-medium cursor-pointer hover:text-blue-700">Recent decisions</summary>
+          <div className="overflow-x-auto bg-white border border-gray-200 rounded-xl mt-2">
             <table className="w-full text-sm">
               <tbody>
                 {decided.map((d) => (
@@ -221,7 +221,7 @@ function AddPerson({ hubs, onDone, onCancel, hub = null }) {
   };
 
   return (
-    <form onSubmit={save} className="bg-white border border-emerald-200 rounded-2xl p-5 space-y-3">
+    <form onSubmit={save} className="bg-white border border-blue-200 rounded-2xl shadow-sm p-5 space-y-3">
       <h3 className="text-gray-900 font-bold text-lg">{hub ? 'Add a rider' : 'Add a person'}</h3>
       <p className="text-gray-500 text-sm">People you add are approved at once. Riders can also sign up in the app and wait for their hub admin.</p>
       {error && <div className="bg-red-500/10 border border-red-200 text-red-700 px-3 py-2 rounded-lg text-sm">{error}</div>}
@@ -255,8 +255,8 @@ function AddPerson({ hubs, onDone, onCancel, hub = null }) {
       </div>
       <p className="text-gray-500 text-xs">A starting password creates their app login. Leave it empty if they already have one.</p>
       <div className="flex gap-2 justify-end">
-        <button type="button" onClick={onCancel} className="px-4 py-2 rounded-lg text-gray-700 hover:bg-gray-100">Cancel</button>
-        <button type="submit" disabled={busy} className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold disabled:opacity-50">
+        <button type="button" onClick={onCancel} className="px-4 py-2 rounded-lg bg-white border border-gray-200 text-gray-700 hover:bg-gray-50">Cancel</button>
+        <button type="submit" disabled={busy} className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 shadow-sm text-white font-semibold disabled:opacity-50">
           {busy ? 'Adding…' : 'Add'}
         </button>
       </div>
@@ -399,24 +399,31 @@ export default function StaffDashboard() {
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="w-10 h-10 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
+        <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
       </div>
     );
   }
 
   return (
     <div className="min-h-screen bg-gray-50 text-gray-800">
-      <header className="border-b border-gray-200 bg-white">
-        <div className="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl font-bold text-gray-900">Easyship<span className="text-emerald-500">{isHub ? '.Hub' : '.Accounts'}</span></h1>
+      <header className="border-b border-gray-200 bg-white sticky top-0 z-40">
+        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 bg-blue-500 rounded-xl flex items-center justify-center shrink-0">
+              <svg className="w-6 h-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+              </svg>
+            </div>
+            <div>
+            <h1 className="text-xl font-bold text-gray-900">Easyship<span className="text-blue-500">{isHub ? '.Hub' : '.Accounts'}</span></h1>
             <p className="text-gray-500 text-xs">{isHub ? `${me?.warehouse_code || 'Your'} hub` : 'Every hub'} · {me?.email}</p>
+            </div>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={() => load()} className="px-3 py-2 rounded-lg text-sm text-gray-700 hover:bg-gray-100">Refresh</button>
+            <button onClick={() => load()} className="px-4 py-2 rounded-lg text-sm font-medium bg-white border border-gray-200 text-gray-700 hover:bg-gray-50">Refresh</button>
             <button
               onClick={async () => { await staffSignOut(); router.replace('/staff/login'); }}
-              className="px-3 py-2 rounded-lg text-sm bg-gray-50 hover:bg-gray-200 text-gray-900"
+              className="px-4 py-2 rounded-lg text-sm font-medium bg-white border border-gray-200 text-gray-700 hover:bg-gray-50"
             >
               Sign out
             </button>
@@ -475,14 +482,14 @@ export default function StaffDashboard() {
         />
         </>}
 
-        <section>
+        <section className="bg-white border border-gray-200 rounded-2xl shadow-sm p-5">
           <h2 className="text-gray-900 font-bold text-lg mb-3">{isHub ? 'Riders waiting for approval' : 'Waiting for approval'}</h2>
           {pending.length === 0 ? (
             <p className="text-gray-500 text-sm">Nobody is waiting. Riders are usually approved by their hub admin in the app; hub admins appear here.</p>
           ) : (
-            <div className="overflow-x-auto bg-white border border-gray-200 rounded-2xl">
+            <div className="overflow-x-auto bg-white border border-gray-200 rounded-xl">
               <table className="w-full text-sm">
-                <thead className="text-gray-500 text-left">
+                <thead className="bg-gray-50 text-gray-500 text-left text-xs uppercase tracking-wide">
                   <tr>
                     <th className="px-4 py-3">Name</th><th className="px-4 py-3">Wants</th><th className="px-4 py-3">Hub</th>
                     <th className="px-4 py-3">Phone</th><th className="px-4 py-3">Asked</th><th className="px-4 py-3 text-right">Decision</th>
@@ -498,8 +505,8 @@ export default function StaffDashboard() {
                       <td className="px-4 py-3 text-gray-500">{p.created_at ? new Date(p.created_at).toLocaleDateString('en-PK') : '—'}</td>
                       <td className="px-4 py-3">
                         <div className="flex gap-2 justify-end">
-                          <button disabled={busyEmail === p.email} onClick={() => reject(p)} className="px-3 py-1.5 rounded-lg text-red-700 hover:bg-red-500/10 disabled:opacity-50">Turn down</button>
-                          <button disabled={busyEmail === p.email} onClick={() => approve(p)} className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold disabled:opacity-50">Approve</button>
+                          <button disabled={busyEmail === p.email} onClick={() => reject(p)} className="px-3 py-1.5 rounded-lg border border-red-200 bg-white text-red-700 hover:bg-red-50 disabled:opacity-50">Turn down</button>
+                          <button disabled={busyEmail === p.email} onClick={() => approve(p)} className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 shadow-sm text-white font-semibold disabled:opacity-50">Approve</button>
                         </div>
                       </td>
                     </tr>
@@ -510,11 +517,11 @@ export default function StaffDashboard() {
           )}
         </section>
 
-        {!isHub && <section>
+        {!isHub && <section className="bg-white border border-gray-200 rounded-2xl shadow-sm p-5">
           <h2 className="text-gray-900 font-bold text-lg mb-3">Hubs</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {hubs.map((h) => (
-              <div key={h.id ?? 'none'} className="bg-white border border-gray-200 rounded-2xl p-5">
+              <div key={h.id ?? 'none'} className="bg-gray-50 border border-gray-200 rounded-xl p-4">
                 <div className="flex items-start justify-between">
                   <div>
                     <p className="text-gray-900 font-bold text-lg">{h.code} <span className="text-gray-500 font-normal text-sm">· {h.name}</span></p>
@@ -549,18 +556,18 @@ export default function StaffDashboard() {
           </div>
         </section>}
 
-        <section>
+        <section className="bg-white border border-gray-200 rounded-2xl shadow-sm p-5">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
             <h2 className="text-gray-900 font-bold text-lg">{isHub ? 'Your riders' : 'Team'}</h2>
-            <div className="flex flex-wrap gap-2">
-              <input className={`${input} w-56`} placeholder="Search name, email, phone" value={search} onChange={(e) => setSearch(e.target.value)} />
-              {!isHub && <select className={`${input} w-40`} value={filterHub} onChange={(e) => setFilterHub(e.target.value)}>
+            <div className="flex flex-wrap items-center gap-2">
+              <input className={`${input} !w-56`} placeholder="Search name, email, phone" value={search} onChange={(e) => setSearch(e.target.value)} />
+              {!isHub && <select className={`${input} !w-40`} value={filterHub} onChange={(e) => setFilterHub(e.target.value)}>
                 <option value="all">All hubs</option>
                 {hubOptions.map((h) => <option key={h.id} value={String(h.id)}>{h.code}</option>)}
                 <option value="none">No hub</option>
               </select>}
               {!adding && (
-                <button onClick={() => setAdding(true)} className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">{isHub ? 'Add rider' : 'Add person'}</button>
+                <button onClick={() => setAdding(true)} className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 shadow-sm text-white font-semibold">{isHub ? 'Add rider' : 'Add person'}</button>
               )}
             </div>
           </div>
@@ -574,9 +581,9 @@ export default function StaffDashboard() {
               />
             </div>
           )}
-          <div className="overflow-x-auto bg-white border border-gray-200 rounded-2xl">
+          <div className="overflow-x-auto bg-white border border-gray-200 rounded-xl">
             <table className="w-full text-sm">
-              <thead className="text-gray-500 text-left">
+              <thead className="bg-gray-50 text-gray-500 text-left text-xs uppercase tracking-wide">
                 <tr>
                   <th className="px-4 py-3">Name</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Hub</th>
                   <th className="px-4 py-3">Phone</th><th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Access</th>
@@ -594,7 +601,7 @@ export default function StaffDashboard() {
                         ) : (
                           <select
                             aria-label={`Role of ${p.name}`}
-                            className="bg-gray-50 border border-gray-200 rounded-md px-2 py-1"
+                            className="bg-white border border-gray-300 rounded-md px-2 py-1 focus:outline-none focus:border-blue-500"
                             value={p.role}
                             disabled={busyEmail === p.email}
                             onChange={(e) => update(p, { role: e.target.value }, `${p.name} is now ${ROLE[e.target.value]}.`)}
@@ -612,7 +619,7 @@ export default function StaffDashboard() {
                         ) : (
                           <select
                             aria-label={`Hub of ${p.name}`}
-                            className="bg-gray-50 border border-gray-200 rounded-md px-2 py-1"
+                            className="bg-white border border-gray-300 rounded-md px-2 py-1 focus:outline-none focus:border-blue-500"
                             value={p.warehouse_id ?? ''}
                             disabled={busyEmail === p.email}
                             onChange={(e) => update(p, { warehouse_id: Number(e.target.value) }, `${p.name} moved.`)}
@@ -637,7 +644,7 @@ export default function StaffDashboard() {
                           <button
                             disabled={busyEmail === p.email}
                             onClick={() => update(p, { active: !p.active }, `${p.name}: access ${p.active ? 'turned off' : 'turned on'}.`)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-50 ${p.active ? 'text-red-700 hover:bg-red-500/10' : 'bg-emerald-600 text-white hover:bg-emerald-500'}`}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-50 ${p.active ? 'border border-red-200 bg-white text-red-700 hover:bg-red-50' : 'bg-blue-600 text-white hover:bg-blue-700 shadow-sm'}`}
                           >
                             {p.active ? 'Turn off' : 'Turn on'}
                           </button>

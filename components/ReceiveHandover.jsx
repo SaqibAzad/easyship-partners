@@ -11,7 +11,7 @@ import { staffApi } from '@/lib/staffAuth';
 
 const rs = (n) => `Rs ${Math.round(Number(n) || 0).toLocaleString('en-PK')}`;
 const input =
-  'w-full px-3 py-2.5 bg-slate-800 border border-slate-700 text-white placeholder-slate-500 rounded-lg focus:outline-none focus:border-emerald-500';
+  'w-full px-3 py-2.5 bg-gray-50 border border-gray-200 text-gray-900 placeholder-gray-400 rounded-lg focus:outline-none focus:border-emerald-500';
 
 function Countdown({ until }) {
   const [now, setNow] = useState(Date.now());
@@ -22,7 +22,7 @@ function Countdown({ until }) {
   const left = Math.max(0, Math.floor((new Date(until).getTime() - now) / 1000));
   const m = Math.floor(left / 60);
   const s = String(left % 60).padStart(2, '0');
-  return <span className={left < 120 ? 'text-amber-300' : 'text-slate-400'}>{left ? `${m}:${s} left to confirm` : 'Time is up: ask for a new PIN'}</span>;
+  return <span className={left < 120 ? 'text-amber-700' : 'text-gray-500'}>{left ? `${m}:${s} left to confirm` : 'Time is up: ask for a new PIN'}</span>;
 }
 
 export default function ReceiveHandover({ handover, onClose, onDone }) {
@@ -110,27 +110,27 @@ export default function ReceiveHandover({ handover, onClose, onDone }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="rcv-title">
-      <div className="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl shadow-xl max-h-[90vh] overflow-y-auto">
+      <div className="w-full max-w-lg bg-white border border-gray-200 rounded-2xl shadow-xl max-h-[90vh] overflow-y-auto">
         <div className="flex items-start justify-between gap-3 px-5 pt-5">
           <div>
-            <h3 id="rcv-title" className="text-white font-bold text-lg">Receive from {handover.rider_name || handover.rider_email}</h3>
-            <p className="text-slate-400 text-sm">
+            <h3 id="rcv-title" className="text-gray-900 font-bold text-lg">Receive from {handover.rider_name || handover.rider_email}</h3>
+            <p className="text-gray-500 text-sm">
               {handover.parcel_count} orders · {rs(handover.amount)}
               {online > 0 && <> (cash {rs(cashDue)}, online {rs(online)})</>}
             </p>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white text-2xl leading-none" aria-label="Close">×</button>
+          <button onClick={onClose} className="text-gray-500 hover:text-gray-900 text-2xl leading-none" aria-label="Close">×</button>
         </div>
 
         <div className="px-5 py-4 space-y-4">
-          {error && <div className="bg-red-500/10 border border-red-500/30 text-red-300 px-3 py-2 rounded-lg text-sm" role="alert">{error}</div>}
+          {error && <div className="bg-red-500/10 border border-red-200 text-red-700 px-3 py-2 rounded-lg text-sm" role="alert">{error}</div>}
 
           {step === 'pin' && (
             <form onSubmit={checkPin} className="space-y-3">
-              <p className="text-slate-300 text-sm">
+              <p className="text-gray-700 text-sm">
                 Ask the rider to open <b>Hand over cash</b> in the EasyShip app and read out the <b>6-digit PIN</b> under the QR code. It works for 2 minutes.
               </p>
-              <label htmlFor="rcv-pin" className="block text-sm text-slate-400">Rider&apos;s PIN</label>
+              <label htmlFor="rcv-pin" className="block text-sm text-gray-500">Rider&apos;s PIN</label>
               <input id="rcv-pin" ref={pinRef} className={`${input} text-2xl tracking-[0.4em] text-center font-mono`} inputMode="numeric"
                 autoComplete="one-time-code" maxLength={7} placeholder="••••••" value={pin}
                 onChange={(e) => setPin(e.target.value.replace(/[^0-9 ]/g, ''))} required />
@@ -146,14 +146,14 @@ export default function ReceiveHandover({ handover, onClose, onDone }) {
               {scan && <p className="text-sm"><Countdown until={scan.receive_until} /></p>}
               {parcels.length > 0 && (
                 <details className="text-sm">
-                  <summary className="text-slate-400 cursor-pointer">{parcels.length} order{parcels.length === 1 ? "" : "s"} in this handover</summary>
+                  <summary className="text-gray-500 cursor-pointer">{parcels.length} order{parcels.length === 1 ? "" : "s"} in this handover</summary>
                   <table className="w-full mt-2 text-xs">
                     <tbody>
                       {parcels.map((p) => (
-                        <tr key={p.tracking_id} className="border-t border-slate-800">
-                          <td className="py-1.5 pr-2 font-mono text-slate-300">{p.tracking_id}</td>
-                          <td className="py-1.5 pr-2 text-slate-400">{p.customer_name}</td>
-                          <td className="py-1.5 text-right tabular-nums text-white">{rs(p.amount)}</td>
+                        <tr key={p.tracking_id} className="border-t border-gray-200">
+                          <td className="py-1.5 pr-2 font-mono text-gray-700">{p.tracking_id}</td>
+                          <td className="py-1.5 pr-2 text-gray-500">{p.customer_name}</td>
+                          <td className="py-1.5 text-right tabular-nums text-gray-900">{rs(p.amount)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -163,31 +163,31 @@ export default function ReceiveHandover({ handover, onClose, onDone }) {
 
               {needsPin && (
                 <div>
-                  <label htmlFor="rcv-cash" className="block text-sm text-slate-300 mb-1">
-                    Cash you counted <span className="text-slate-500">(should be {rs(cashDue)})</span>
+                  <label htmlFor="rcv-cash" className="block text-sm text-gray-700 mb-1">
+                    Cash you counted <span className="text-gray-500">(should be {rs(cashDue)})</span>
                   </label>
                   <input id="rcv-cash" className={`${input} text-lg tabular-nums`} inputMode="decimal" placeholder="0"
                     value={counted} onChange={(e) => { setCounted(e.target.value.replace(/[^0-9.]/g, '')); setExcess(null); setExcessBack(false); }} required />
-                  <p className="text-slate-500 text-xs mt-1">Count the notes yourself and type what you counted, not what the rider says.</p>
+                  <p className="text-gray-500 text-xs mt-1">Count the notes yourself and type what you counted, not what the rider says.</p>
                 </div>
               )}
 
               {excess > 0 && (
-                <label className="flex items-start gap-2 text-sm text-amber-200 bg-amber-500/10 border border-amber-700/40 rounded-lg p-3">
+                <label className="flex items-start gap-2 text-sm text-amber-700 bg-amber-500/10 border border-amber-200 rounded-lg p-3">
                   <input type="checkbox" className="mt-0.5 w-4 h-4" checked={excessBack} onChange={(e) => setExcessBack(e.target.checked)} />
                   I gave the extra {rs(excess)} back to the rider.
                 </label>
               )}
 
               {online > 0 && (
-                <label className="flex items-start gap-2 text-sm text-slate-200 bg-slate-800/60 border border-slate-700 rounded-lg p-3">
+                <label className="flex items-start gap-2 text-sm text-gray-800 bg-gray-50 border border-gray-200 rounded-lg p-3">
                   <input type="checkbox" className="mt-0.5 w-4 h-4" checked={onlineOk} onChange={(e) => setOnlineOk(e.target.checked)} />
                   I checked the account: the online {rs(online)} has arrived.
                 </label>
               )}
 
               <div>
-                <label htmlFor="rcv-note" className="block text-sm text-slate-400 mb-1">Note (optional)</label>
+                <label htmlFor="rcv-note" className="block text-sm text-gray-500 mb-1">Note (optional)</label>
                 <input id="rcv-note" className={input} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
               </div>
 
@@ -200,8 +200,8 @@ export default function ReceiveHandover({ handover, onClose, onDone }) {
           )}
 
           <div className="flex justify-between items-center pt-1">
-            <button onClick={reject} disabled={busy} className="text-sm text-red-300 hover:text-red-200 disabled:opacity-40">Reject handover</button>
-            <button onClick={onClose} className="text-sm text-slate-400 hover:text-white">Cancel</button>
+            <button onClick={reject} disabled={busy} className="text-sm text-red-700 hover:text-red-800 disabled:opacity-40">Reject handover</button>
+            <button onClick={onClose} className="text-sm text-gray-500 hover:text-gray-900">Cancel</button>
           </div>
         </div>
       </div>

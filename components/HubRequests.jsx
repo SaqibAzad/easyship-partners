@@ -47,51 +47,51 @@ export default function HubRequests({ onError }) {
   const shown = showDone ? done : open;
 
   return (
-    <section className="bg-slate-900 border border-slate-800 rounded-2xl">
+    <section className="bg-white border border-gray-200 rounded-2xl">
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4 pb-3">
         <div>
-          <h2 className="text-white font-bold text-lg">
+          <h2 className="text-gray-900 font-bold text-lg">
             Client requests
             {data?.unseen > 0 && <span className="ml-2 align-middle text-xs font-semibold bg-blue-500 text-white px-2 py-0.5 rounded-full">{data.unseen} new</span>}
           </h2>
-          <p className="text-slate-400 text-sm">Reattempts, new numbers and returns clients asked for. Riders holding the parcel get an alert in the app.</p>
+          <p className="text-gray-500 text-sm">Reattempts, new numbers and returns clients asked for. Riders holding the parcel get an alert in the app.</p>
         </div>
-        <div className="inline-flex bg-slate-800 rounded-xl p-1" role="group" aria-label="Show">
+        <div className="inline-flex bg-gray-50 rounded-xl p-1" role="group" aria-label="Show">
           {[[false, `Open (${open.length})`], [true, `Done, last 2 days (${done.length})`]].map(([k, label]) => (
             <button key={String(k)} onClick={() => setShowDone(k)} aria-pressed={showDone === k}
-              className={`px-3 py-1.5 text-sm font-medium rounded-lg ${showDone === k ? 'bg-slate-600 text-white' : 'text-slate-300 hover:text-white'}`}>
+              className={`px-3 py-1.5 text-sm font-medium rounded-lg ${showDone === k ? 'bg-gray-300 text-gray-900' : 'text-gray-700 hover:text-gray-900'}`}>
               {label}
             </button>
           ))}
         </div>
       </div>
       <div className="px-5 pb-5">
-        {!data ? <div className="h-16 bg-slate-800 rounded-xl animate-pulse" /> : shown.length === 0 ? (
-          <p className="text-slate-400 text-sm">{showDone ? 'Nothing finished in the last two days.' : 'No open requests.'}</p>
+        {!data ? <div className="h-16 bg-gray-50 rounded-xl animate-pulse" /> : shown.length === 0 ? (
+          <p className="text-gray-500 text-sm">{showDone ? 'Nothing finished in the last two days.' : 'No open requests.'}</p>
         ) : (
           <ul className="space-y-2">
             {shown.map((a) => (
-              <li key={a.id} className={`rounded-xl border p-4 ${a.action === 'return' ? 'border-red-500/40' : 'border-blue-500/40'} bg-slate-800/60`}>
+              <li key={a.id} className={`rounded-xl border p-4 ${a.action === 'return' ? 'border-red-200' : 'border-blue-200'} bg-gray-50`}>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className={`font-semibold ${a.action === 'return' ? 'text-red-300' : 'text-blue-300'}`}>
-                      {a.label} <span className="text-slate-400 font-normal text-sm">· {when(a.created_at)}</span>
+                    <p className={`font-semibold ${a.action === 'return' ? 'text-red-700' : 'text-blue-700'}`}>
+                      {a.label} <span className="text-gray-500 font-normal text-sm">· {when(a.created_at)}</span>
                     </p>
-                    <p className="text-white text-sm mt-0.5">
+                    <p className="text-gray-900 text-sm mt-0.5">
                       <span className="font-mono">{a.tracking_id}</span> · {a.customer_name || 'Customer'} · <span className="tabular-nums">{a.customer_phone}</span>
-                      {a.client_name && <span className="text-slate-400"> · {a.client_name}</span>}
+                      {a.client_name && <span className="text-gray-500"> · {a.client_name}</span>}
                     </p>
-                    {a.phone && <p className="text-sm text-slate-200">New phone: <strong className="tabular-nums">{a.phone}</strong></p>}
-                    {a.address && <p className="text-sm text-slate-200">New address: {a.address}</p>}
-                    {a.note && <p className="text-sm text-slate-300 italic">“{a.note}”</p>}
+                    {a.phone && <p className="text-sm text-gray-800">New phone: <strong className="tabular-nums">{a.phone}</strong></p>}
+                    {a.address && <p className="text-sm text-gray-800">New address: {a.address}</p>}
+                    {a.note && <p className="text-sm text-gray-700 italic">“{a.note}”</p>}
                     <div className="flex flex-wrap gap-1.5 mt-2 text-xs">
-                      <span className="bg-slate-700 text-slate-200 px-2 py-0.5 rounded-md">
+                      <span className="bg-gray-200 text-gray-800 px-2 py-0.5 rounded-md">
                         {a.where === 'with_rider' ? `With ${a.rider_name || 'a rider'}` : `At the hub · ${a.parcel_now || ''}`}
                       </span>
-                      {a.cod > 0 && <span className="bg-slate-700 text-slate-200 px-2 py-0.5 rounded-md">{rs(a.cod)}</span>}
-                      {a.rider_seen && <span className="bg-emerald-500/15 text-emerald-300 px-2 py-0.5 rounded-md">Rider saw it {when(a.rider_seen.at)}</span>}
-                      {a.hub_seen && <span className="bg-emerald-500/15 text-emerald-300 px-2 py-0.5 rounded-md">Hub saw it · {a.hub_seen.by}</span>}
-                      {a.status !== 'open' && <span className="bg-slate-700 text-slate-200 px-2 py-0.5 rounded-md">Done: {a.done_status}</span>}
+                      {a.cod > 0 && <span className="bg-gray-200 text-gray-800 px-2 py-0.5 rounded-md">{rs(a.cod)}</span>}
+                      {a.rider_seen && <span className="bg-emerald-500/15 text-emerald-700 px-2 py-0.5 rounded-md">Rider saw it {when(a.rider_seen.at)}</span>}
+                      {a.hub_seen && <span className="bg-emerald-500/15 text-emerald-700 px-2 py-0.5 rounded-md">Hub saw it · {a.hub_seen.by}</span>}
+                      {a.status !== 'open' && <span className="bg-gray-200 text-gray-800 px-2 py-0.5 rounded-md">Done: {a.done_status}</span>}
                     </div>
                   </div>
                   {a.status === 'open' && !a.hub_seen && (

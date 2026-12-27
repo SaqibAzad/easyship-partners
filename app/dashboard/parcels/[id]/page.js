@@ -17,6 +17,7 @@ import { DeliveryProofView, TrackingHistory, useProof } from '@/components/Deliv
 import InstructionForm from '@/components/InstructionForm';
 import TrustBadge from '@/components/TrustBadge';
 import OrderJourney from '@/components/OrderJourney';
+import EditCustomer from '@/components/EditCustomer';
 
 const STEPS = [
   { key: 'booked', label: 'Booked' },
@@ -73,6 +74,7 @@ export default function ParcelPage({ params }) {
   const [p, setP] = useState(null);
   const [error, setError] = useState(null);
   const [instructing, setInstructing] = useState(false);
+  const [editing, setEditing] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -132,7 +134,14 @@ export default function ParcelPage({ params }) {
       {p.journey?.length > 0 && <div className="lg:col-span-2"><OrderJourney steps={p.journey} /></div>}
       <div className={`grid gap-6 ${p.journey?.length ? '' : 'md:grid-cols-3'}`}>
         <section className="bg-white rounded-2xl border border-gray-200 p-5">
-          <h2 className="font-semibold text-gray-900 mb-2">Customer</h2>
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <h2 className="font-semibold text-gray-900">Customer</h2>
+            {p.can_instruct && !editing && (
+              <button onClick={() => { setEditing(true); setInstructing(false); }} className="text-sm font-semibold text-blue-600 hover:text-blue-800">
+                Edit
+              </button>
+            )}
+          </div>
           <dl>
             <Row k="Name" v={p.customer.name} />
             <Row k="Phone" v={p.customer.phone} />
@@ -166,6 +175,14 @@ export default function ParcelPage({ params }) {
       </div>
       </div>
 
+      {editing && (
+        <section className="bg-white rounded-2xl border border-blue-200 p-5">
+          <h2 className="font-semibold text-gray-900 mb-3">Edit customer details</h2>
+          <EditCustomer trackingId={p.tracking_id} getToken={getToken} customer={p.customer}
+            onCancel={() => setEditing(false)} onDone={() => { setEditing(false); load(); }} />
+        </section>
+      )}
+
       {(p.can_instruct || p.instructions.length > 0) && (
         <section className="bg-white rounded-2xl border border-gray-200 p-5">
           <div className="flex items-center justify-between gap-3 mb-3">
@@ -179,6 +196,7 @@ export default function ParcelPage({ params }) {
           {instructing && (
             <div className="mb-4">
               <InstructionForm trackingId={p.tracking_id} getToken={getToken} current={open} trust={p.trust}
+                onEditDetails={() => { setInstructing(false); setEditing(true); }}
                 onCancel={() => setInstructing(false)} onDone={() => { setInstructing(false); load(); }} />
             </div>
           )}

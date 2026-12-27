@@ -324,12 +324,12 @@ export default function AttemptsPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Failed delivery attempts</h1>
-          <p className="text-gray-500 text-sm">Every parcel with a failed attempt stays here until it is delivered. You can ask for a reattempt while it is attempted, back at the hub or out for delivery again.</p>
+          <p className="text-gray-500 text-sm">Orders that couldn't be delivered stay here until they are delivered. To do: orders waiting for your answer. All open: every order you can still ask us to try again. Sent back: orders on their way back or returned.</p>
         </div>
         <div className="inline-flex bg-white border border-gray-200 rounded-xl p-1" role="group" aria-label="Show">
           {[
-            ['todo', `Needs your answer (${todo.length})`],
-            ['all', `Can be reattempted (${rows?.length || 0})`],
+            ['todo', `To do (${todo.length})`],
+            ['all', `All open (${rows?.length || 0})`],
             ['closed', `Sent back${closedCount != null ? ` (${closedCount})` : ''}`],
           ].map(([k, label]) => (
             <button key={k} onClick={() => setFilter(k)} aria-pressed={filter === k}

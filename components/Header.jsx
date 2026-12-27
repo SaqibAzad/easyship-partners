@@ -20,6 +20,7 @@ export default function Header() {
     { href: '/dashboard/book', label: 'Book', icon: 'plus' },
     { href: '/dashboard/orders', label: 'Orders', icon: 'list' },
     { href: '/dashboard/attempts', label: 'Attempts', icon: 'alert' },
+    { href: '/dashboard/requests', label: 'Requests', icon: 'replay' },
     { href: '/dashboard/payments', label: 'Payments', icon: 'money' },
     { href: '/dashboard/track', label: 'Track', icon: 'search' },
     { href: '/dashboard/profile', label: 'Profile', icon: 'profile' },
@@ -62,6 +63,11 @@ export default function Header() {
             {tab.icon === 'alert' && (
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" />
+              </svg>
+            )}
+            {tab.icon === 'replay' && (
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h5M20 20v-5h-5M5.1 15A8 8 0 0019 13M18.9 9A8 8 0 005 11" />
               </svg>
             )}
             {tab.icon === 'money' && (

@@ -1,7 +1,9 @@
 'use client';
 
-// What the client wants done with a parcel after a failed attempt. The rider
-// sees it when they next scan the parcel.
+// What the client wants done with an undelivered parcel (shipper advice). If
+// a rider has the parcel they get an alert straight away; otherwise the hub
+// sees it, and whoever handles the parcel next. The customer check suggests
+// what is likely to work.
 
 import { useState } from 'react';
 import { clientApi } from '@/lib/clientApi';
@@ -14,7 +16,14 @@ const ACTIONS = [
 
 const IC = 'w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20';
 
-export default function InstructionForm({ trackingId, getToken, current, onDone, onCancel }) {
+// What the customer check suggests, in plain words.
+const HINT = {
+  green: ['bg-emerald-50 text-emerald-800', 'This customer usually accepts parcels: worth trying again.'],
+  amber: ['bg-amber-50 text-amber-800', 'This customer has refused before or the address is unclear: confirm with them, then ask to try again.'],
+  red: ['bg-red-50 text-red-800', 'This customer often refuses parcels: call them to confirm first, or ask for a return.'],
+};
+
+export default function InstructionForm({ trackingId, getToken, current, trust, onDone, onCancel }) {
   const [action, setAction] = useState('reattempt');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
@@ -43,6 +52,9 @@ export default function InstructionForm({ trackingId, getToken, current, onDone,
         <p className="text-xs text-gray-500">
           Your earlier instruction (<strong>{current.label}</strong>) will be replaced.
         </p>
+      )}
+      {trust && HINT[trust.level] && (
+        <p className={`text-sm px-3 py-2 rounded-xl ${HINT[trust.level][0]}`}>{HINT[trust.level][1]}</p>
       )}
       <fieldset className="grid sm:grid-cols-3 gap-2">
         <legend className="sr-only">What should EasyShip do?</legend>
@@ -78,6 +90,11 @@ export default function InstructionForm({ trackingId, getToken, current, onDone,
       </label>
 
       {error && <p role="alert" className="text-sm text-red-700 bg-red-50 px-3 py-2 rounded-xl">{error}</p>}
+
+      <p className="text-xs text-gray-500">
+        If a rider has the parcel, they get an alert now and must call the customer before marking it attempted again.
+        Follow it under <a href="/dashboard/requests" className="text-blue-600 hover:underline">Requests</a>.
+      </p>
 
       <div className="flex gap-2 justify-end">
         {onCancel && (

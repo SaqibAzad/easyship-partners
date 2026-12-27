@@ -173,7 +173,7 @@ export default function ParcelPage({ params }) {
           </div>
           {instructing && (
             <div className="mb-4">
-              <InstructionForm trackingId={p.tracking_id} getToken={getToken} current={open}
+              <InstructionForm trackingId={p.tracking_id} getToken={getToken} current={open} trust={p.trust}
                 onCancel={() => setInstructing(false)} onDone={() => { setInstructing(false); load(); }} />
             </div>
           )}
@@ -192,7 +192,8 @@ export default function ParcelPage({ params }) {
                   </div>
                   <span className={`text-xs font-semibold px-2 py-1 rounded-lg ${
                     i.status === 'open' ? 'bg-blue-50 text-blue-700' : i.status === 'done' ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-500'}`}>
-                    {i.status === 'open' ? 'Waiting for rider' : i.status === 'done' ? `Done · ${i.done_status}` : 'Replaced'}
+                    {i.status === 'open' ? (i.rider_seen ? 'Rider saw it' : i.hub_seen ? 'Hub saw it' : 'Sent to EasyShip')
+                      : i.status === 'done' ? `Done · ${i.done_status}` : 'Replaced'}
                   </span>
                 </li>
               ))}

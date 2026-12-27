@@ -197,6 +197,7 @@ function AttemptCard({ a, getToken, onSaved }) {
             trackingId={a.tracking_id}
             getToken={getToken}
             current={a.instruction}
+            trust={a.trust}
             onCancel={() => setOpen(false)}
             onDone={(saved) => { setOpen(false); onSaved(a.tracking_id, saved); }}
           />

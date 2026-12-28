@@ -641,6 +641,17 @@ export default function StaffDashboard() {
                         ) : isHub && p.role !== 'rider' ? (
                           <span className="text-gray-500 text-xs">Accounts manages admins</span>
                         ) : (
+                          <span className="inline-flex gap-2">
+                          <button
+                            disabled={busyEmail === p.email}
+                            onClick={() => {
+                              const name = window.prompt(`New name for ${p.name || p.email}`, p.name || '');
+                              if (name && name.trim() && name.trim() !== p.name) update(p, { name: name.trim() }, `Renamed to ${name.trim()}.`);
+                            }}
+                            className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                          >
+                            Rename
+                          </button>
                           <button
                             disabled={busyEmail === p.email}
                             onClick={() => update(p, { active: !p.active }, `${p.name}: access ${p.active ? 'turned off' : 'turned on'}.`)}
@@ -648,6 +659,7 @@ export default function StaffDashboard() {
                           >
                             {p.active ? 'Turn off' : 'Turn on'}
                           </button>
+                          </span>
                         )}
                       </td>
                     </tr>

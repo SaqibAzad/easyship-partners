@@ -36,6 +36,7 @@ function Card({ title, right, children, tone = 'border-gray-200' }) {
 export default function HubMoney({ summary, riders, waiting, me, onDone, onError }) {
   const [busy, setBusy] = useState(false);
   const [receiving, setReceiving] = useState(null);
+  const [parcelsFor, setParcelsFor] = useState(null);
   const holding = summary?.holding || { amount: 0, online_amount: 0, handovers: [] };
   const deposits = summary?.deposits || [];
   const waitingDeposit = deposits.find((d) => d.status === 'submitted');
@@ -75,7 +76,9 @@ export default function HubMoney({ summary, riders, waiting, me, onDone, onError
     }
   };
 
-  const withRiders = riders.filter((r) => Number(r.pending_total) > 0 || Number(r.awaiting_total) > 0);
+  const inHand = (r) => Number(r.ofd_count || 0) + Number(r.attempted_count || 0);
+  const withRiders = riders.filter((r) => Number(r.pending_total) > 0 || Number(r.awaiting_total) > 0 || inHand(r) > 0);
+  const parcelsOf = Object.fromEntries(riders.map((r) => [r.rider_email, r]));
 
   return (
     <div className="space-y-6">
@@ -83,7 +86,12 @@ export default function HubMoney({ summary, riders, waiting, me, onDone, onError
         <ReceiveHandover
           handover={receiving}
           onClose={() => { setReceiving(null); onDone(null); }}
-          onDone={(msg) => { setReceiving(null); onDone(msg); }}
+          onDone={(msg) => {
+            const r = parcelsOf[receiving.rider_email];
+            setReceiving(null);
+            onDone(msg);
+            if (r && inHand(r) > 0) setParcelsFor(r); // now collect the parcels too
+          }}
         />
       )}
       {day?.today && holding.amount > 0 && (
@@ -173,7 +181,12 @@ export default function HubMoney({ summary, riders, waiting, me, onDone, onError
                   {waiting.map((h) => (
                     <tr key={h.id} className="border-t border-gray-200 first:border-0">
                       <td className="py-2 pr-3 text-gray-800">{h.rider_name || h.rider_email}</td>
-                      <td className="py-2 pr-3 text-right tabular-nums text-gray-500">{h.parcel_count} orders</td>
+                      <td className="py-2 pr-3 text-right tabular-nums text-gray-500">
+                        {h.parcel_count} orders
+                        {inHand(parcelsOf[h.rider_email] || {}) > 0 && (
+                          <div className="text-xs text-amber-700 font-medium">+ collect {inHand(parcelsOf[h.rider_email])} parcels</div>
+                        )}
+                      </td>
                       <td className="py-2 pr-3 text-gray-500">{when(h.submitted_at)}</td>
                       <td className="py-2 pr-3 text-right tabular-nums text-gray-900">
                         {rs(h.amount)}
@@ -196,13 +209,13 @@ export default function HubMoney({ summary, riders, waiting, me, onDone, onError
           )}
         </Card>
 
-        <Card title="Cash with riders">
+        <Card title="Cash and parcels with riders">
           {withRiders.length === 0 ? (
-            <p className="text-gray-500 text-sm">No rider is holding cash.</p>
+            <p className="text-gray-500 text-sm">No rider is holding cash or parcels.</p>
           ) : (
             <table className="w-full text-sm">
               <thead className="text-gray-500 text-left text-xs uppercase tracking-wide">
-                <tr><th className="py-1 pr-3">Rider</th><th className="py-1 pr-3 text-right">Not handed over</th><th className="py-1 pr-3">Oldest</th><th className="py-1 text-right">Handed over</th></tr>
+                <tr><th className="py-1 pr-3">Rider</th><th className="py-1 pr-3 text-right">Not handed over</th><th className="py-1 pr-3">Oldest</th><th className="py-1 pr-3 text-right">Handed over</th><th className="py-1 text-right">Parcels in hand</th></tr>
               </thead>
               <tbody>
                 {withRiders.map((r) => (
@@ -210,7 +223,17 @@ export default function HubMoney({ summary, riders, waiting, me, onDone, onError
                     <td className="py-2 pr-3 text-gray-800">{r.rider_name || r.rider_email}</td>
                     <td className="py-2 pr-3 text-right tabular-nums text-sky-700">{rs(r.pending_total)} <span className="text-gray-500">· {r.pending_count}</span></td>
                     <td className="py-2 pr-3 text-gray-500">{r.oldest_pending_at ? when(r.oldest_pending_at) : '—'}</td>
-                    <td className="py-2 text-right tabular-nums text-violet-700">{rs(r.awaiting_total)}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums text-violet-700">{rs(r.awaiting_total)}</td>
+                    <td className="py-2 text-right">
+                      {inHand(r) > 0 ? (
+                        <button onClick={() => setParcelsFor(r)} className="text-blue-600 hover:text-blue-700 font-semibold tabular-nums">
+                          {inHand(r)}
+                          <span className="block text-xs font-normal text-gray-500">
+                            {[r.ofd_count > 0 && `${r.ofd_count} out`, r.attempted_count > 0 && `${r.attempted_count} attempted`].filter(Boolean).join(' · ')}
+                          </span>
+                        </button>
+                      ) : <span className="text-gray-400">0</span>}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -218,6 +241,34 @@ export default function HubMoney({ summary, riders, waiting, me, onDone, onError
           )}
         </Card>
       </div>
+      {parcelsFor && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setParcelsFor(null)}>
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[80vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200">
+              <div>
+                <h3 className="font-semibold text-gray-900">Parcels with {parcelsFor.rider_name || parcelsFor.rider_email}</h3>
+                <p className="text-xs text-gray-500">Collect these back when the rider hands over cash.</p>
+              </div>
+              <button onClick={() => setParcelsFor(null)} className="text-gray-500 hover:text-gray-800 text-xl leading-none" aria-label="Close">×</button>
+            </div>
+            <div className="overflow-y-auto px-5 py-2">
+              <table className="w-full text-sm">
+                <tbody>
+                  {(parcelsFor.parcels_in_hand || []).map((p) => (
+                    <tr key={p.tracking_id} className="border-t border-gray-200 first:border-0">
+                      <td className="py-2 pr-3 font-mono text-gray-900">{p.tracking_id}</td>
+                      <td className="py-2 pr-3 text-gray-600">{p.customer_name}{p.customer_city ? `, ${p.customer_city}` : ''}</td>
+                      <td className="py-2 text-right">
+                        <span className={`px-2 py-0.5 rounded-md text-xs font-semibold ${p.status === 'Attempted' ? 'bg-amber-50 text-amber-800' : 'bg-blue-50 text-blue-700'}`}>{p.status}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

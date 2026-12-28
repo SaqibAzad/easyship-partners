@@ -77,7 +77,7 @@ export default function HubMoney({ summary, riders, waiting, me, onDone, onError
   };
 
   const inHand = (r) => Number(r.ofd_count || 0) + Number(r.attempted_count || 0);
-  const withRiders = riders.filter((r) => Number(r.pending_total) > 0 || Number(r.awaiting_total) > 0 || inHand(r) > 0);
+  const withRiders = riders.filter((r) => Number(r.pending_total) > 0 || Number(r.awaiting_total) > 0);
   const parcelsOf = Object.fromEntries(riders.map((r) => [r.rider_email, r]));
 
   return (
@@ -170,7 +170,7 @@ export default function HubMoney({ summary, riders, waiting, me, onDone, onError
         )}
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="space-y-6">
         <Card title="Waiting for your scan" right={waiting.length > 0 && <span className="text-violet-700 text-sm tabular-nums">{waiting.length} · {rs(waiting.reduce((a, h) => a + Number(h.amount), 0))}</span>}>
           {waiting.length === 0 ? (
             <p className="text-gray-500 text-sm">No rider is waiting to hand over cash.</p>
@@ -209,35 +209,44 @@ export default function HubMoney({ summary, riders, waiting, me, onDone, onError
           )}
         </Card>
 
-        <Card title="Cash and parcels with riders">
+        <Card title="Cash with riders">
           {withRiders.length === 0 ? (
-            <p className="text-gray-500 text-sm">No rider is holding cash or parcels.</p>
+            <p className="text-gray-500 text-sm">No rider is holding cash.</p>
           ) : (
-            <table className="w-full text-sm">
-              <thead className="text-gray-500 text-left text-xs uppercase tracking-wide">
-                <tr><th className="py-1 pr-3">Rider</th><th className="py-1 pr-3 text-right">Not handed over</th><th className="py-1 pr-3">Oldest</th><th className="py-1 pr-3 text-right">Handed over</th><th className="py-1 text-right">Parcels in hand</th></tr>
+            <div className="overflow-x-auto rounded-xl border border-gray-200"><table className="w-full text-sm">
+              <thead className="bg-gray-50 text-gray-500 text-xs uppercase tracking-wide">
+                <tr>
+                  <th className="px-3 py-2 text-left font-semibold">Rider</th>
+                  <th className="px-3 py-2 text-right font-semibold">Not handed over</th>
+                  <th className="px-3 py-2 text-left font-semibold">Oldest</th>
+                  <th className="px-3 py-2 text-right font-semibold">Handed over</th>
+                  <th className="px-3 py-2 text-right font-semibold">Parcels to collect</th>
+                </tr>
               </thead>
               <tbody>
                 {withRiders.map((r) => (
-                  <tr key={r.rider_email} className="border-t border-gray-200">
-                    <td className="py-2 pr-3 text-gray-800">{r.rider_name || r.rider_email}</td>
-                    <td className="py-2 pr-3 text-right tabular-nums text-sky-700">{rs(r.pending_total)} <span className="text-gray-500">· {r.pending_count}</span></td>
-                    <td className="py-2 pr-3 text-gray-500">{r.oldest_pending_at ? when(r.oldest_pending_at) : '—'}</td>
-                    <td className="py-2 pr-3 text-right tabular-nums text-violet-700">{rs(r.awaiting_total)}</td>
-                    <td className="py-2 text-right">
+                  <tr key={r.rider_email} className="border-t border-gray-200 align-middle">
+                    <td className="px-3 py-2.5 text-gray-900 font-medium">{r.rider_name || r.rider_email}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums text-sky-700 whitespace-nowrap">
+                      {rs(r.pending_total)}
+                      <div className="text-xs text-gray-500">{r.pending_count} orders</div>
+                    </td>
+                    <td className="px-3 py-2.5 text-gray-500 whitespace-nowrap">{r.oldest_pending_at ? when(r.oldest_pending_at) : '—'}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums text-violet-700 whitespace-nowrap">{rs(r.awaiting_total)}</td>
+                    <td className="px-3 py-2.5 text-right whitespace-nowrap">
                       {inHand(r) > 0 ? (
                         <button onClick={() => setParcelsFor(r)} className="text-blue-600 hover:text-blue-700 font-semibold tabular-nums">
-                          {inHand(r)}
-                          <span className="block text-xs font-normal text-gray-500">
+                          {inHand(r)} parcels
+                          <div className="text-xs font-normal text-gray-500">
                             {[r.ofd_count > 0 && `${r.ofd_count} out`, r.attempted_count > 0 && `${r.attempted_count} attempted`].filter(Boolean).join(' · ')}
-                          </span>
+                          </div>
                         </button>
-                      ) : <span className="text-gray-400">0</span>}
+                      ) : <span className="text-gray-400">—</span>}
                     </td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
         </Card>
       </div>

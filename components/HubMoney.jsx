@@ -33,10 +33,11 @@ function Card({ title, right, children, tone = 'border-gray-200' }) {
   );
 }
 
-export default function HubMoney({ summary, riders, waiting, me, onDone, onError }) {
+export default function HubMoney({ summary, riders, waiting, activeEmails = [], me, onDone, onError }) {
   const [busy, setBusy] = useState(false);
   const [receiving, setReceiving] = useState(null);
   const [parcelsFor, setParcelsFor] = useState(null);
+  const [allRiders, setAllRiders] = useState(false);
   const holding = summary?.holding || { amount: 0, online_amount: 0, handovers: [] };
   const deposits = summary?.deposits || [];
   const waitingDeposit = deposits.find((d) => d.status === 'submitted');
@@ -77,7 +78,14 @@ export default function HubMoney({ summary, riders, waiting, me, onDone, onError
   };
 
   const inHand = (r) => Number(r.ofd_count || 0) + Number(r.attempted_count || 0);
-  const withRiders = riders.filter((r) => Number(r.pending_total) > 0 || Number(r.awaiting_total) > 0);
+  // Riders holding cash (always, even if their access is off), and active
+  // riders (not admins) holding parcels. Most cash first, then most parcels.
+  const active = new Set(activeEmails);
+  const cashOf = (r) => Number(r.pending_total) + Number(r.awaiting_total);
+  const withRiders = riders
+    .filter((r) => cashOf(r) > 0 || (inHand(r) > 0 && active.has((r.rider_email || '').toLowerCase())))
+    .sort((a, b) => cashOf(b) - cashOf(a) || inHand(b) - inHand(a));
+  const shownRiders = allRiders ? withRiders : withRiders.slice(0, 5);
   const parcelsOf = Object.fromEntries(riders.map((r) => [r.rider_email, r]));
 
   return (
@@ -209,9 +217,9 @@ export default function HubMoney({ summary, riders, waiting, me, onDone, onError
           )}
         </Card>
 
-        <Card title="Cash with riders">
+        <Card title="Cash and parcels with riders" right={withRiders.length > 0 && <span className="text-gray-500 text-sm">{withRiders.length} riders</span>}>
           {withRiders.length === 0 ? (
-            <p className="text-gray-500 text-sm">No rider is holding cash.</p>
+            <p className="text-gray-500 text-sm">No rider is holding cash or parcels.</p>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-gray-200"><table className="w-full text-sm">
               <thead className="bg-gray-50 text-gray-500 text-xs uppercase tracking-wide">
@@ -224,7 +232,7 @@ export default function HubMoney({ summary, riders, waiting, me, onDone, onError
                 </tr>
               </thead>
               <tbody>
-                {withRiders.map((r) => (
+                {shownRiders.map((r) => (
                   <tr key={r.rider_email} className="border-t border-gray-200 align-middle">
                     <td className="px-3 py-2.5 text-gray-900 font-medium">{r.rider_name || r.rider_email}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums text-sky-700 whitespace-nowrap">
@@ -247,6 +255,11 @@ export default function HubMoney({ summary, riders, waiting, me, onDone, onError
                 ))}
               </tbody>
             </table></div>
+          )}
+          {withRiders.length > 5 && (
+            <button onClick={() => setAllRiders((v) => !v)} className="mt-3 w-full py-2 rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200 text-sm font-medium text-gray-700">
+              {allRiders ? 'Show top 5' : `Show all ${withRiders.length} riders`}
+            </button>
           )}
         </Card>
       </div>

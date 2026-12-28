@@ -459,6 +459,7 @@ export default function StaffDashboard() {
           <HubMoney
             summary={hubMoney.summary}
             riders={hubMoney.riders}
+            activeEmails={staff.filter((p) => p.role === 'rider' && p.active && p.status === 'approved').map((p) => (p.email || '').toLowerCase())}
             waiting={hubMoney.waiting}
             me={me}
             onDone={(msg) => { if (msg) { setNotice(msg); setError(''); } load(); }}

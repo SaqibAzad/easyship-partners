@@ -8,6 +8,7 @@
 import { useState } from 'react';
 import { staffApi } from '@/lib/staffAuth';
 import ReceiveHandover from './ReceiveHandover';
+import CollectParcels from './CollectParcels';
 
 const rs = (n) => `Rs ${Math.round(Number(n) || 0).toLocaleString('en-PK')}`;
 const when = (t) =>
@@ -98,7 +99,7 @@ export default function HubMoney({ summary, riders, waiting, activeEmails = [], 
             const r = parcelsOf[receiving.rider_email];
             setReceiving(null);
             onDone(msg);
-            if (r && inHand(r) > 0) setParcelsFor(r); // now collect the parcels too
+            if (r && inHand(r) > 0) setParcelsFor({ ...r, afterCash: true }); // now collect the parcels too
           }}
         />
       )}
@@ -264,32 +265,7 @@ export default function HubMoney({ summary, riders, waiting, activeEmails = [], 
         </Card>
       </div>
       {parcelsFor && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setParcelsFor(null)}>
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[80vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200">
-              <div>
-                <h3 className="font-semibold text-gray-900">Parcels with {parcelsFor.rider_name || parcelsFor.rider_email}</h3>
-                <p className="text-xs text-gray-500">Collect these back when the rider hands over cash.</p>
-              </div>
-              <button onClick={() => setParcelsFor(null)} className="text-gray-500 hover:text-gray-800 text-xl leading-none" aria-label="Close">×</button>
-            </div>
-            <div className="overflow-y-auto px-5 py-2">
-              <table className="w-full text-sm">
-                <tbody>
-                  {(parcelsFor.parcels_in_hand || []).map((p) => (
-                    <tr key={p.tracking_id} className="border-t border-gray-200 first:border-0">
-                      <td className="py-2 pr-3 font-mono text-gray-900">{p.tracking_id}</td>
-                      <td className="py-2 pr-3 text-gray-600">{p.customer_name}{p.customer_city ? `, ${p.customer_city}` : ''}</td>
-                      <td className="py-2 text-right">
-                        <span className={`px-2 py-0.5 rounded-md text-xs font-semibold ${p.status === 'Attempted' ? 'bg-amber-50 text-amber-800' : 'bg-blue-50 text-blue-700'}`}>{p.status}</span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
+        <CollectParcels rider={parcelsFor} afterCash={!!parcelsFor.afterCash} onClose={() => { setParcelsFor(null); onDone(null); }} />
       )}
     </div>
   );
